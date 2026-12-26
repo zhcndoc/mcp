@@ -60,25 +60,25 @@ MCP 从
 
 客户端可以向服务器提供以下功能：
 
-- **Elicitation**：服务器发起的向用户请求补充信息的请求
+- **引导获取**：服务器向用户请求额外信息
 
 ### 附加实用功能
 
-- 配置
 - 进度跟踪
 - 取消
+- 订阅
+- 补全
+- 分页
+- 缓存
 - 错误报告
 
 ### 扩展
 
-除了核心协议之外，MCP 还定义了可选的 [扩展](/extensions/overview)，
-用于添加模块化、专用或实验性功能。扩展始终是可选择启用的，并且需要客户端和服务器双方在初始化期间
-明确支持并协商。值得注意的扩展包括：
+除核心协议外，MCP 还定义了可选[扩展](/extensions/overview)，用于添加模块化、专门化或实验性功能。双方必须明确支持并主动启用扩展，[通过能力协商](/extensions/overview#negotiation)启用。客户端在每个请求中声明能力，服务器则在 `server/discover` 结果中声明能力。主要扩展包括：
 
 - **[Tasks](/extensions/tasks/overview)**: 长时间运行
   操作的异步执行，支持轮询、执行中的输入以及持久句柄
-- **[Skills over MCP](/community/working-groups/skills-over-mcp)**: 为 agent 工作流提供丰富、结构化的
-  指令，通过 MCP 被发现和使用
+- **[MCP 技能](/extensions/skills/overview)**：供智能体工作流使用的丰富、结构化指令，可通过 MCP 发现及使用
 - **[MCP Apps](/extensions/apps/overview)**: 在对话中以内联方式渲染的交互式 UI 元素（图表、表单、
   视频播放器）
 
@@ -135,9 +135,9 @@ MCP 从
     href="/specification/draft/server"
   />
   <Card
-    title="客户端功能"
+    title="Client Features"
     icon="user"
-    href="/specification/draft/client"
+    href="/specification/draft/client/elicitation"
   />
   <Card title="贡献" icon="pencil" href="/community/contributing" />
 </CardGroup>

@@ -120,6 +120,8 @@ request。服务器的响应本身是一个保持打开的 SSE 流，并
 [sep-2322]: /seps/2322-MRTR
 [subscriptions-listen]: /specification/draft/basic/patterns/subscriptions
 
+<a id="message-flow" />
+
 ## 消息流
 
 以下图示展示了单个 MCP endpoint 上的消息流。
@@ -189,11 +191,15 @@ sequenceDiagram
 
 [cancellation]: /specification/draft/basic/patterns/cancellation
 
+<a id="request-metadata" />
+
 ## 请求元数据
 
 Streamable HTTP 传输会将选定的 JSON-RPC 正文字段镜像到 HTTP
 头中，以便中介层（负载均衡器、网关、可观测性
 工具）无需解析正文即可路由和检查请求。
+
+<a id="protocol-version-header" />
 
 ### 协议版本头
 
@@ -237,7 +243,9 @@ Streamable HTTP 传输会将选定的 JSON-RPC 正文字段镜像到 HTTP
 
 ```http
 POST /mcp HTTP/1.1
+Host: example.com
 Content-Type: application/json
+Accept: application/json, text/event-stream
 MCP-Protocol-Version: 2026-07-28
 Mcp-Method: tools/call
 Mcp-Name: get_weather
@@ -267,7 +275,9 @@ Mcp-Name: get_weather
 
 ```http
 POST /mcp HTTP/1.1
+Host: example.com
 Content-Type: application/json
+Accept: application/json, text/event-stream
 MCP-Protocol-Version: 2026-07-28
 Mcp-Method: resources/read
 Mcp-Name: file:///projects/myapp/config.json
@@ -290,6 +300,8 @@ Mcp-Name: file:///projects/myapp/config.json
 }
 ```
 
+<a id="custom-headers-from-tool-parameters" />
+
 ### 来自工具参数的自定义头
 
 MCP 服务器 **可以** 使用参数的 schema 中的 `inputSchema` 内的
@@ -303,6 +315,8 @@ HTTP 头中。详见
 `x-mcp-header` 注解时，符合规范的客户端 **必须** 将指定的参数值映射到 HTTP 头中。
 
 [tool-definitions]: /specification/draft/server/tools#x-mcp-header
+
+<a id="schema-extension" />
 
 #### Schema 扩展
 
@@ -363,7 +377,9 @@ HTTP 头中。详见
 
 ```http
 POST /mcp HTTP/1.1
+Host: example.com
 Content-Type: application/json
+Accept: application/json, text/event-stream
 MCP-Protocol-Version: 2026-07-28
 Mcp-Method: tools/call
 Mcp-Name: execute_sql
@@ -390,6 +406,8 @@ Mcp-Param-Region: us-west1
   }
 }
 ```
+
+<a id="value-encoding" />
 
 #### 值编码
 
@@ -481,7 +499,7 @@ HTTP 状态 `400 Bad Request`，并使用 JSON-RPC 错误码
 `-32020`（`HeaderMismatch`）拒绝该请求。
 
 | 场景                                 | 客户端行为                | 服务器行为                          |
-| ---------------------------------------- | ------------------------------------ | ---------------------------------------- |
+| ---------------------------------------- | ------------------------------ | ---------------------------------------- |
 | 提供了参数值                 | 客户端必须包含该头 | 服务器必须验证头与正文匹配 |
 | 参数值为 `null`                | 客户端必须省略该头 | 服务器不得期望该头 |
 | 参数未出现在参数中               | 客户端必须省略该头 | 服务器不得期望该头 |
@@ -498,6 +516,8 @@ HTTP 状态 `400 Bad Request`，并使用 JSON-RPC 错误码
 区分大小写的。
 
 [rfc9110-names]: https://datatracker.ietf.org/doc/html/rfc9110#name-field-names
+
+<a id="server-validation" />
 
 ### 服务器验证
 
@@ -519,7 +539,7 @@ HTTP 状态 `400 Bad Request`，并使用 JSON-RPC 错误码
 包含一个 JSON-RPC 错误响应：
 
 | Code     | Name                                                                | Description                                                                                                            |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| -------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `-32020` | [`HeaderMismatch`](/specification/draft/schema#headermismatcherror) | HTTP 头与请求正文中的相应值不匹配，或者缺少/格式错误的必需头。 |
 
 该错误码从 MCP 规范为协议定义错误保留的子范围中分配。请参见
@@ -565,6 +585,14 @@ JSON-RPC 错误响应。
 该请求，而不是信任未经验证的头值。
 
 </Note>
+
+<Note>
+
+[MRTR][mrtr] 的重试使用与原始请求相同的 `Mcp-Method` 和 `Mcp-Name`。只有请求体中的 `inputResponses` 或 `requestState` 表明它是重试。
+
+</Note>
+
+<a id="backward-compatibility" />
 
 ## 向后兼容性
 

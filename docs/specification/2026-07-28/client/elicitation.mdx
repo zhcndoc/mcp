@@ -8,7 +8,7 @@ title: 引导获取
 
 引导获取支持两种模式：
 
-- **表单模式**：服务器可以向用户请求结构化数据，并可选使用 JSON schema 来验证响应
+- **表单模式**：服务器可以向用户请求结构化数据，并使用 JSON Schema 验证响应
 - **URL 模式**：服务器可以将用户引导至外部 URL 进行敏感交互，此类交互必须 _不能_ 通过 MCP 客户端传递
 
 ## 用户交互模型
@@ -75,10 +75,10 @@ MCP 客户端 **必须**：
 
 服务器在处理客户端请求期间，**可以**通过发送一个包含 `elicitation/create` 请求的 [`InputRequiredResult`](/specification/2026-07-28/basic/patterns/mrtr#inputrequiredresult) 来向用户请求信息。
 
-所有询问请求**必须**包含以下参数：
+所有引导获取请求**必须**包含以下参数，但表单模式请求**可以**省略 `mode`：
 
 | 名称      | 类型   | 选项          | 描述                                                                                 |
-| --------- | ------ | ------------- | ------------------------------------------------------------------------------------ |
+| --------- | ------ | ------------- | -------------------------------------------------------------------------------------- |
 | `mode`    | string | `form`, `url` | 询问模式。对于表单模式为可选（若省略，默认为 `"form"`）。                              |
 | `message` | string |               | 一条人类可读的消息，用于解释为何需要进行交互。                                         |
 
@@ -96,16 +96,16 @@ MCP 客户端 **必须**：
 表单模式询问请求**必须**指定 `mode: "form"` 或省略 `mode` 字段，并包含以下附加参数：
 
 | 名称              | 类型   | 描述                                                         |
-| ----------------- | ------ | ------------------------------------------------------------ |
+| ----------------- | ------ | -------------------------------------------------------------- |
 | `requestedSchema` | object | 一个定义预期响应结构的 JSON Schema。                           |
 
 #### 请求的 Schema
 
 `requestedSchema` 参数允许服务器使用 JSON Schema 的受限子集来定义预期响应的结构。
 
-为简化客户端用户体验，表单模式询问的 schema 限制为仅包含原始属性的扁平对象。
+为简化客户端用户体验，表单模式的引导获取模式仅限扁平对象，属性必须是字符串、数字、布尔值或枚举。数组属性仅允许使用多选枚举。
 
-该 schema 仅支持以下原始类型：
+模式仅限以下类型：
 
 1. **字符串 Schema**
 
@@ -220,9 +220,11 @@ MCP 客户端 **必须**：
 2. 在发送前校验用户输入
 3. 为用户提供更好的引导
 
-所有原始类型都支持可选的默认值，以提供合理的初始值。支持默认值的客户端**应当**预填充表单字段。
+这些类型均支持可选的默认值，以便提供合理的初始值。支持默认值的客户端应使用这些值预填表单字段。
 
-请注意，复杂的嵌套结构、对象数组（超出枚举的范围）以及其他高级 JSON Schema 特性都被有意不支持，以简化客户端用户体验。
+为简化客户端用户体验，此机制有意不支持复杂嵌套结构、多选枚举以外的数组及其他高级 JSON Schema 功能。
+
+如果只需请求批准，请使用 `"properties": {}`。接受后的响应会包含 `"content": {}`。
 
 #### 示例：简单文本请求
 
@@ -305,11 +307,13 @@ MCP 客户端 **必须**：
 }
 ```
 
+<a id="url-mode-elicitation-requests" />
+
 ### URL 模式询问请求
 
 <Note>
 
-**新功能：** URL 模式询问在 MCP 规范的 `2025-11-25` 版本中引入。其设计和实现可能会在未来的协议修订中发生变化。
+URL 模式的引导获取在 `2025-11-25` 版 MCP 规范中引入。其设计和实现可能在将来的协议修订中调整。
 
 </Note>
 
@@ -318,7 +322,7 @@ URL 模式询问使服务器能够将用户引导到外部 URL，以进行不得
 URL 模式询问请求**必须**指定 `mode: "url"`、`message`，并包含以下附加参数：
 
 | 名称  | 类型   | 描述                         |
-| ----- | ------ | ---------------------------- |
+| ----- | ------ | ----------------------------------------- |
 | `url` | string | 用户应导航到的 URL。          |
 
 `url` 参数**必须**包含一个有效的 URL。
@@ -388,20 +392,20 @@ sequenceDiagram
     participant Server
 
     Client->>Server: tools/call(id: 1)
-    Note over Server: 服务器需要更多信息 <br/> 服务器创建编码 url 信息的 requestState。
+    Note over Server: Server needs more info <br/> Server creates requestState encoding url info.
     Server-->>Client: InputRequiredResult(elicitation/create (mode: url), requestState)
 
-    Client->>User: 提示是否打开 URL 的同意
-    User-->>Client: 提供同意
+    Client->>User: Present consent to open URL
+    User-->>Client: Provide consent
 
-    Client->>UserAgent: 打开 URL
-    Client->>Server: tools/call(id: 2, Accept Response, requestState))
-    Note over Server: 服务器使用 requestState 来发现 url 信息。 <br/> 它可能需要阻塞，直到请求完成。
+    Client->>UserAgent: Open URL
+    Client->>Server: tools/call(id: 2, Accept Response, requestState)
+    Note over Server: Server uses requestState to discover url info. <br/> It may need to block until the request is fulfilled.
 
-    Note over User,UserAgent: 用户交互
-    UserAgent-->>Server: 交互完成
+    Note over User,UserAgent: User interaction
+    UserAgent-->>Server: Interaction complete
 
-    Note over Server: 使用新信息继续处理
+    Note over Server: Continue processing with new information
     Server-->Client: Result(id: 2, result)
 ```
 
@@ -523,37 +527,37 @@ URL 模式 elicitation 支持一种模式，其中 MCP 服务器作为 OAuth 客
 ```mermaid
 sequenceDiagram
     participant User
-    participant UserAgent as 用户代理（浏览器）
-    participant 3AS as 第三方 AS
-    participant 3RS as 第三方 RS
+    participant UserAgent as User Agent (Browser)
+    participant 3AS as 3rd Party AS
+    participant 3RS as 3rd Party RS
     participant Client as MCP Client
     participant Server as MCP Server
 
     Client->>Server: tools/call
-    Note over Server: 需要为用户进行第三方授权
-    Note over Server: 存储状态（将 elicitation 请求绑定到用户）
-    Note over Server: 生成 requestState，用于编码关于原始请求和用户的信息。
-    Server->>Client: InputRequiredResult<br/>(mode: "url", url: "https://mcp.example.com/connect?...", requestState)
+    Note over Server: Needs 3rd-party authorization for user
+    Note over Server: Store state (bind the elicitation request to the user)
+    Note over Server: generate requestState that encodes information about the original request and user.
+    Server->>Client: InputRequiredResult<br/>(elicitation/create (mode: "url", url: "https://mcp.example.com/connect?..."), requestState)
 
-    Client->>User: 提示打开 URL 的同意
-    User->>Client: 提供同意
-    Client->>UserAgent: 打开 URL
-    Client->>Server: 接受响应
-    UserAgent->>Server: 加载 connect 路由
+    Client->>User: Present consent to open URL
+    User->>Client: Provide consent
+    Client->>UserAgent: Open URL
+    UserAgent->>Server: Load connect route
 
-    Note over Server: 确认：用户已登录到 MCP Server 或 MCP AS<br>确认：elicitation 用户与会话用户匹配
-    Server->>UserAgent: 重定向到第三方授权端点
-    UserAgent->>3AS: 加载 authorize 路由
-    Note over 3AS,User: 用户交互（OAuth 流程）：<br>用户同意授权 MCP Server 获取指定范围的访问权限
-    3AS->>UserAgent: 重定向到 MCP Server 的 redirect_uri
-    UserAgent->>Server: 加载 redirect_uri 页面
-    Note over Server: 确认：redirect_uri 属于 MCP Server
-    Server->>3AS: 用 OAuth 令牌交换授权码
-    3AS->>Server: 发放令牌
-    Note over Server: 将令牌绑定到 MCP 用户身份
+    Note over Server: Confirm: user is logged into MCP Server or MCP AS<br>Confirm: elicitation user matches session user
+    Server->>UserAgent: Redirect to third-party authorization endpoint
+    UserAgent->>3AS: Load authorize route
+    Note over 3AS,User: User interaction (OAuth flow):<br>User consents to scoped MCP Server access
+    3AS->>UserAgent: redirect to MCP Server's redirect_uri
+    UserAgent->>Server: load redirect_uri page
+    Note over Server: Confirm: redirect_uri belongs to MCP Server
+    Server->>3AS: Exchange authorization code for  OAuth tokens
+    3AS->>Server: Grants tokens
+    Note over Server: Bind tokens to MCP user identity
+    User->>Client: Retry the original request
     Client->>Server: tools/call (ElicitResults, requestState)
-    Note over Server: 检索与用户身份绑定的令牌
-    Server->>3RS: 调用第三方 API
+    Note over Server: Retrieve token bound to user identity
+    Server->>3RS: Call 3rd-party API
 ```
 
 这种模式在保持清晰安全边界的同时，使得与需要用户授权的第三方服务进行丰富集成成为可能。

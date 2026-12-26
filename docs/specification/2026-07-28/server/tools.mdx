@@ -8,13 +8,9 @@ title: 工具
 语言模型。工具使模型能够与外部系统交互，例如查询
 数据库、调用 API 或执行计算。每个工具都由唯一标识
 名称并包含描述其模式的元数据。
+
 <Note>
-  为简洁起见，本页的请求示例省略了 `_meta` 请求
-  元数据（`io.modelcontextprotocol/protocolVersion`，
-  `io.modelcontextprotocol/clientInfo`，和
-  `io.modelcontextprotocol/clientCapabilities`）。每个请求**必须**包括
-  必填的 `_meta` 字段；看到
-  [`_meta`](/specification/2026-07-28/basic/index#meta)。
+  为简洁起见，本页请求示例省略了 `_meta` 请求元数据（`io.modelcontextprotocol/protocolVersion`、`io.modelcontextprotocol/clientInfo` 和 `io.modelcontextprotocol/clientCapabilities`）。每个请求仍**必须**包含必需的 `_meta` 字段。参阅 [`_meta`](/specification/2026-07-28/basic/index#_meta)。
 </Note>
 
 <a id="user-interaction-model" />
@@ -27,16 +23,19 @@ MCP 中的工具被设计为**模型控制**，这意味着语言模型可以
 然而，实现可以通过任何接口模式自由地公开工具
 满足他们的需求——协议本身不强制任何特定用户
 交互模型。
+
 <Warning>
 
 为了信任和安全，**应该**始终
 成为具有拒绝工具调用能力的循环中的人。
 
 应用程序**应该**：
+
 - 提供 UI，明确哪些工具正在向 AI 模型公开
 - 调用工具时插入清晰的视觉指示器
 - 向用户提供操作确认提示，以确保有人在操作中
   循环
+
 </Warning>
 
 <a id="capabilities" />
@@ -180,6 +179,7 @@ MCP 中的工具被设计为**模型控制**，这意味着语言模型可以
 当使用输入响应重试请求时，客户端在请求参数中包含 `inputResponses` 和 `requestState`（如果服务器提供）：
 
 **输入所需回复：**
+
 ```json
 {
   "jsonrpc": "2.0",
@@ -208,6 +208,7 @@ MCP 中的工具被设计为**模型控制**，这意味着语言模型可以
 ```
 
 **使用输入响应重试：**
+
 ```json
 {
   "jsonrpc": "2.0",
@@ -244,7 +245,12 @@ MCP 中的工具被设计为**模型控制**，这意味着语言模型可以
 ```json
 {
   "jsonrpc": "2.0",
-  "method": "notifications/tools/list_changed"
+  "method": "notifications/tools/list_changed",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/subscriptionId": "listen-1"
+    }
+  }
 }
 ```
 
@@ -286,9 +292,10 @@ sequenceDiagram
 ### 工具
 
 工具定义包括：
+
 - `name`：工具的唯一标识符
 - `title`：用于显示目的的可选人类可读工具名称。
-- `description`：人类可读的功能描述
+- `description`：可选的、便于阅读的功能说明
 - `icons`：用于在用户界面中显示的可选图标数组
 - `inputSchema`：定义预期参数的 JSON 模式
   - 遵循[JSON Schema使用指南](/specification/2026-07-28/basic#json-schema-usage)
@@ -303,6 +310,7 @@ sequenceDiagram
   - 遵循[JSON Schema使用指南](/specification/2026-07-28/basic#json-schema-usage)
   - 如果不存在 `$schema` 字段，则默认为 2020-12
 - `annotations`：描述工具行为的可选属性
+
 <Warning>
   为了信任和安全，客户**必须**考虑工具注释
   除非它们来自受信任的服务器，否则不受信任。
@@ -321,6 +329,7 @@ sequenceDiagram
   - `getUser`
   - `DATA_EXPORT_v2`
   - `admin.tools.list`
+
 <Note>
 
 工具名称唯一性仅限于单个服务器。客户或代理
@@ -330,6 +339,7 @@ sequenceDiagram
 
 服务器 `name`（来自 `serverInfo`）不保证在整个服务器中是唯一的
 服务器并且**不应该**依赖于消除歧义。
+
 </Note>
 
 <a id="x-mcp-header" />
@@ -339,14 +349,12 @@ sequenceDiagram
 使用时要镜像到 HTTP 标头的参数
 [流式 HTTP 传输](/specification/2026-07-28/basic/transports/streamable-http#custom-headers-from-tool-parameters)。
 
-这使得网络中介（负载均衡器、代理、WAF）能够路由和处理
-基于参数值的请求，而不解析请求体。
-
 `x-mcp-header` 属性直接放置在属性的 JSON 架构中
 被镜像。其值指定生成的 `Mcp-Param-{name}` 的名称部分
 HTTP 标头。
 
 **`x-mcp-header` 值的约束：**
+
 - **不能**为空
 - **必须**匹配 HTTP 字段名称令牌语法（`1*tchar`，[RFC 9110 第 5.1 节](https://datatracker.ietf.org/doc/html/rfc9110#section-5.1)）
 - **不得**包含控制字符，包括回车符（CR、`\r`）或
@@ -368,7 +376,10 @@ HTTP 标头。
 避免使用有效的工具。使用其他传输（例如 stdio）的客户端**可以**忽略
 `x-mcp-header` 完全注释。
 
+使用 Streamable HTTP 传输的客户端**必须**拒绝任何 `x-mcp-header` 值违反这些约束的工具定义。拒绝意味着客户端**必须**将该工具从 `tools/list` 的结果中排除。客户端**应**在拒绝工具定义时记录警告，包含工具名称及拒绝理由。这能确保单个格式错误的工具定义不会妨碍其他有效工具的使用。使用其他传输方式（如 stdio）的客户端**可以**完全忽略 `x-mcp-header` 注解。
+
 **使用 `x-mcp-header` 的工具定义示例：**
+
 ```json
 {
   "name": "execute_sql",
@@ -393,10 +404,12 @@ HTTP 标头。
 
 在此示例中，当使用 `"region": "us-west1"` 调用该工具时，客户端添加
 HTTP 请求的标头 `Mcp-Param-Region: us-west1`。
+
 <Warning>
 
 服务器开发人员**不应该**标记敏感参数（密码、API 密钥、令牌、
 PII）与 `x-mcp-header`，因为标头值对网络中介可见。
+
 </Warning>
 
 <a id="tool-result" />
@@ -405,6 +418,7 @@ PII）与 `x-mcp-header`，因为标头值对网络中介可见。
 工具结果可能包含[**结构化**](#structured-content) 或**非结构化**内容。
 
 **非结构化**内容在结果的 `content` 字段中返回，并且可以包含多个不同类型的内容项：
+
 <Note>
   所有内容类型（文本、图像、音频、资源链接和嵌入资源）
   支持可选
@@ -466,6 +480,7 @@ PII）与 `x-mcp-header`，因为标头值对网络中介可见。
 ```
 
 资源链接支持与常规资源相同的[资源注释](/specification/2026-07-28/server/resources#annotations)，以帮助客户了解如何使用它们。
+
 <Info>
   工具返回的资源链接不保证出现在结果中
   `resources/list` 请求。
@@ -501,21 +516,24 @@ PII）与 `x-mcp-header`，因为标头值对网络中介可见。
 **结构化**内容作为结果的 `structuredContent` 字段中的 JSON 值返回。这可以是符合工具的 `outputSchema`（如果已定义）的任何 JSON 值（对象、数组、字符串、数字、布尔值或 null）。
 
 为了向后兼容，返回结构化内容的工具还应该返回 TextContent 块中的序列化 JSON。
+
 <Note>
 
 `structuredContent`是服务器产生的结果数据，与LLM无关
 “结构化输出”（架构约束模型生成）。
+
 </Note>
 
 <a id="output-schema" />
 #### 输出模式
 
-工具还可以提供用于验证结构化结果的输出模式。
-
 如果提供了输出模式：
+
 - 服务器**必须**提供符合此模式的结构化结果。
 - 客户端**应该**根据此模式验证结构化结果。
 具有输出架构的示例工具：
+
+带有输出模式的工具示例：
 
 ```json
 {
@@ -625,6 +643,7 @@ PII）与 `x-mcp-header`，因为标头值对网络中介可见。
 ```
 
 提供输出模式可帮助客户和法学硕士通过以下方式理解并正确处理结构化工具输出：
+
 - 启用响应的严格模式验证
 - 提供类型信息以更好地与编程语言集成
 - 指导客户和法学硕士正确解析和利用返回的数据
@@ -692,6 +711,7 @@ PII）与 `x-mcp-header`，因为标头值对网络中介可见。
 本节是工具设计的非规范指南。该协议没有
 状态句柄的概念；从电线的角度来看，手柄是一个普通的
 工具结果中的字符串和后续工具调用的普通参数。
+
 </Note>
 
 MCP 没有协议级会话，因此服务器不能依赖隐式会话
@@ -723,6 +743,7 @@ MCP 没有协议级会话，因此服务器不能依赖隐式会话
 该键下的购物车内容并在每次调用时查找它们。
 
 在设计句柄时，服务器应考虑：
+
 - **授权。** 对于经过身份验证的服务器，句柄是名称，而不是
   能力。服务器应该验证调用者的授权
   处理每个电话。对于未经身份验证的服务器，句柄是
@@ -742,11 +763,15 @@ MCP 没有协议级会话，因此服务器不能依赖隐式会话
 ## 错误处理
 
 工具使用两种错误报告机制：
+
 1. **协议错误**表示请求结构本身存在模型不太可能修复的问题：
    - 未知工具
    - 格式错误的请求（无法满足 [CallToolRequest schema](/specification/2026-07-28/schema#calltoolrequest) 的请求）
    - 服务器错误
 它们作为标准 JSON-RPC 错误返回：
+
+   它们作为标准 JSON-RPC 错误返回：
+
    ```json
    {
      "jsonrpc": "2.0",
@@ -763,6 +788,9 @@ MCP 没有协议级会话，因此服务器不能依赖隐式会话
    - 输入验证错误（例如，日期格式错误、值超出范围）
    - 业务逻辑错误
 它们在工具结果中报告为 `isError: true`：
+
+   它们在工具结果中通过 `isError: true` 报告：
+
    ```json
    {
      "jsonrpc": "2.0",
@@ -782,8 +810,6 @@ MCP 没有协议级会话，因此服务器不能依赖隐式会话
 
 客户端**可以**向语言模型提供协议错误，尽管这些错误不太可能导致成功恢复。
 
-客户端**应该**向语言模型提供工具执行错误以实现自我纠正。
-
 <a id="security-considerations" />
 ## 安全考虑
 
@@ -792,12 +818,12 @@ MCP 没有协议级会话，因此服务器不能依赖隐式会话
    - 实施适当的访问控制
    - 速率限制工具调用
    - 清理工具输出
+
 2. 客户**应该**：
    - 敏感操作提示用户确认
    - 在调用服务器之前向用户显示工具输入，以避免恶意或
      意外数据泄露
    - 在传递给法学硕士之前验证工具结果
-   - 遵循[`$ref`分辨率要求](/specification/2026-07-28/basic/index#ref-resolution)
-     根据 `inputSchema` 和 `outputSchema` 验证工具输入和输出时
+   - 按[`$ref` 解析要求](/specification/2026-07-28/basic/index#$ref-resolution)根据 `inputSchema` 和 `outputSchema` 验证工具输入和输出
    - 为工具调用实现超时
    - 出于审计目的记录工具的使用情况

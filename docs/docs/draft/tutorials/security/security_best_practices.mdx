@@ -9,10 +9,7 @@ description: MCP 实现的安全注意事项、攻击向量和最佳实践
 <a id="purpose-and-scope" />
 ### 目的和范围
 
-本文档为模型上下文协议（MCP）提供安全注意事项，并对
-[MCP 授权](/specification/latest/basic/authorization)
-规范形成补充。本文档识别了特定于 MCP 实现的安全风险、攻击向量
-以及最佳实践。
+本文给出模型上下文协议（MCP）的安全注意事项，补充 [MCP 授权](/specification/draft/basic/authorization)规范，并说明 MCP 实现特有的安全风险、攻击面和最佳实践。
 
 本文档的主要受众包括实现 MCP 授权流程的开发者、MCP 服务器运营者以及评估基于 MCP 的系统的安全专业人员。阅读本文档时应同时参考 MCP 授权规范和
 [OAuth 2.0 安全最佳实践](https://datatracker.ietf.org/doc/html/rfc9700)。
@@ -32,6 +29,12 @@ API 的 MCP 代理服务器，造成
 静态客户端 ID、动态客户端注册以及
 同意 cookie 的组合，在未获得用户适当同意的情况下获取
 授权码。
+
+<Note>
+
+动态客户端注册自协议版本 `2026-07-28` 起[弃用](/specification/draft/deprecated)。仍支持该机制的 MCP 代理服务器依旧受此风险影响。
+
+</Note>
 
 <a id="terminology" />
 #### 术语
@@ -138,22 +141,22 @@ sequenceDiagram
 第三方授权服务器进行认证时，以下攻击就成为
 可能：
 
-1、用户通过MCP代理服务器正常认证访问
-   第三方API
 2. 在此流程中，第三方授权服务器设置cookie
    在用户代理上指示同意静态客户端 ID
 3. 攻击者随后向用户发送包含以下内容的恶意链接：
    精心制作的授权请求，其中包含恶意重定向 URI
    以及新的动态注册的客户端 ID
-4.当用户点击链接时，他们的浏览器仍然同意
-   来自先前合法请求的 cookie
-5、第三方授权服务器检测到cookie，跳过
-   同意屏幕
-6、MCP授权码重定向到攻击者的服务器
-   （在恶意`redirect_uri`参数中指定
-   [动态客户端注册](/specification/latest/basic/authorization/client-registration#dynamic-client-registration))
-7、攻击者用窃取的授权码交换访问权限
-   未经用户明确批准的 MCP 服务器的令牌
+3. An attacker later sends the user a malicious link containing a
+   crafted authorization request which contains a malicious redirect URI
+   along with a new dynamically registered client ID
+2. 在此流程中，第三方授权服务器设置cookie
+   在用户代理上指示同意静态客户端 ID
+3. 攻击者随后向用户发送包含以下内容的恶意链接：
+   精心制作的授权请求，其中包含恶意重定向 URI
+   以及新的动态注册的客户端 ID
+6. 如果[动态客户端注册](/specification/draft/basic/authorization/client-registration#dynamic-client-registration)未能验证 `redirect_uri`，MCP 授权码可能被发送到未经授权的服务器
+8. 攻击者现在可以访问第三方 API 作为受损的
+   用户
 8. 攻击者现在可以访问第三方 API 作为受损的
    用户
 
@@ -273,8 +276,6 @@ OAuth `state` 参数对于防止授权码
 在用户于 MCP 服务器的授权端点批准同意界面之前，
 包含 `state` 值的同意 cookie 或会话 **不得** 被设置。
 
-在同意批准之前设置此 cookie 会使同意界面失效，因为攻击者可以通过构造恶意授权请求绕过它。
-
 <a id="token-passthrough" />
 ### Token 透传
 
@@ -288,7 +289,7 @@ OAuth `state` 参数对于防止授权码
 <a id="risks" />
 #### 风险
 
-Token 透传在[授权规范](/specification/latest/basic/authorization)中被明确禁止，因为它会引入多种安全风险，包括：
+[授权规范](/specification/draft/basic/authorization)明确禁止令牌透传，因为它会带来若干安全风险，例如：
 
 - **绕过安全控制**
   - MCP 服务器或下游 API 可能会实施一些重要的安全控制，例如速率限制、请求验证或流量监控，而这些控制依赖于 token 的受众或其他凭证约束。如果客户端能够直接从下游 API 获取并使用 token，而 MCP 服务器没有正确验证这些 token 或确保它们是为正确的服务签发的，那么这些控制就会被绕过。
@@ -472,13 +473,8 @@ MCP 服务器 **应当** 在服务器端将句柄绑定到经过身份验证的
 可以是用户下载并执行的服务器、用户自行编写的服务器，
 或者通过客户端的配置流程安装的服务器。
 
-这些服务器可能直接访问用户的系统，并且可能会被用户机器上运行的其他进程访问，
-因此成为攻击的有吸引力的目标。
-
 <a id="attack-description-3" />
 #### 攻击描述
-
-本地 MCP 服务器是被下载并在与 MCP 客户端相同机器上执行的二进制程序。
 
 如果没有适当的沙箱隔离和同意要求，以下攻击就成为可能：
 
@@ -533,7 +529,7 @@ MCP 客户端 **SHOULD** 实现额外的检查和防护措施，以减轻潜在�
 - 使用适合平台的沙箱技术（容器、chroot、应用沙箱等）
 - 保持沙箱解决方案处于最新状态，以应对新出现的漏洞
 
-旨在本地运行其服务器的 MCP 服务器 **SHOULD** 实施措施，以防止恶意进程的未授权使用：
+如果 MCP 服务器设计为在本地运行，开发者**应**采取措施，阻止恶意进程未经授权使用服务器：
 
 - 使用 `stdio` 传输以将访问限制为仅 MCP 客户端
 - 如果使用 HTTP 传输，则限制访问，例如：
@@ -764,8 +760,6 @@ MCP 客户端**应当**实施纵深防御措施：
 拦截获得了一个携带广泛范围（`files:*`、`db:*`、
 `admin:*`）的访问令牌，而这些范围之所以一开始就被授予，是因为 MCP 服务器在 `scopes_supported` 中暴露了每个范围，且客户端将其全部请求了。
 
-该令牌使其能够进行横向数据访问、权限链式提升，以及在不重新同意整个授权面时难以撤销。
-
 <a id="risks-5" />
 #### 风险
 
@@ -815,8 +809,6 @@ MCP 客户端**应当**实施纵深防御措施：
 参数时，
 [Scope Selection Strategy](/specification/draft/basic/authorization#scope-selection-strategy)
 指引客户端退回到请求 `scopes_supported` 中列出的所有范围。这种做法适应了 MCP 客户端通用性的特点，因为它们通常缺乏领域特定知识，无法对单个范围的选择做出明智决定。
-
-请求所有可用范围使授权服务器和终端用户能够在同意过程中确定适当的权限，同时遵循最小权限原则，并尽量减少用户摩擦。
 
 <Note>
   跨操作的范围累积是客户端的责任。客户端

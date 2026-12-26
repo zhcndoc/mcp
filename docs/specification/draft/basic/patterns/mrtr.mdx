@@ -9,12 +9,7 @@ title: 多轮往返请求
 </Note>
 
 <Note>
-  For brevity, the request examples on this page omit the `_meta` request
-  metadata (`io.modelcontextprotocol/protocolVersion`,
-  `io.modelcontextprotocol/clientInfo`, and
-  `io.modelcontextprotocol/clientCapabilities`). Every request **MUST** include
-  the required `_meta` fields; see
-  [`_meta`](/specification/draft/basic/index#meta).
+  为简洁起见，本页请求示例省略了 `_meta` 请求元数据（`io.modelcontextprotocol/protocolVersion`、`io.modelcontextprotocol/clientInfo` 和 `io.modelcontextprotocol/clientCapabilities`）。每个请求仍**必须**包含必需的 `_meta` 字段。参阅 [`_meta`](/specification/draft/basic/index#_meta)。
 </Note>
 
 ## Multi Round-Trip Requests
@@ -117,29 +112,29 @@ sequenceDiagram
 - `inputRequests` _(可选)_: 一个 [`InputRequests`](/specification/draft/schema#inputrequests) 映射，包含客户端必须完成的服务器发起请求。
 - `requestState` _(可选)_: 仅对服务器有意义的不透明字符串。客户端 **MUST NOT** 检查、解析、修改或对其内容作出任何假设。
 
-```json
+```jsonc
 {
   "jsonrpc": "2.0",
   "id": 1,
   "result": {
     "resultType": "input_required",
     "inputRequests": {
-      // 询问请求。
+      // Elicitation request.
       "github_login": {
         "method": "elicitation/create",
         "params": {
           "mode": "form",
-          "message": "请提供您的 GitHub 用户名",
+          "message": "Please provide your GitHub username",
           "requestedSchema": {
             "type": "object",
             "properties": {
-              "name": { "type": "string" }
+              "name": { "type": "string" },
             },
-            "required": ["name"]
-          }
-        }
+            "required": ["name"],
+          },
+        },
       },
-      // 采样请求。
+      // Sampling request.
       "capital_of_france": {
         "method": "sampling/createMessage",
         "params": {
@@ -148,24 +143,26 @@ sequenceDiagram
               "role": "user",
               "content": {
                 "type": "text",
-                "text": "法国的首都是什么？"
-              }
-            }
+                "text": "What is the capital of France?",
+              },
+            },
           ],
           "modelPreferences": {
             "hints": [{ "name": "claude-3-sonnet" }],
             "intelligencePriority": 0.8,
-            "speedPriority": 0.5
+            "speedPriority": 0.5,
           },
-          "systemPrompt": "你是一个乐于助人的助手。",
-          "maxTokens": 100
-        }
-      }
+          "systemPrompt": "You are a helpful assistant.",
+          "maxTokens": 100,
+        },
+      },
     },
-    "requestState": "AEAD-protected blob"
-  }
+    "requestState": "AEAD-protected blob",
+  },
 }
 ```
+
+<a id="supported-requests" />
 
 ### 支持的请求
 
@@ -193,20 +190,22 @@ sequenceDiagram
     participant C as Client
     participant S as Server
     C->>S: tools/call (id: 1)
-    note over S: 服务器需要通过询问获取更多信息
-    S-->>C: InputRequiredResult（id: 1, ElicitRequest, requestState）
-    note over C,S: 初始请求终止
+    note over S: Server needs more info via Elicitation
+    S-->>C: InputRequiredResult (id: 1, ElicitRequest, requestState)
+    note over C,S: Initial Request Terminated
 
-    C->>U: 提示用户输入
-    U-->>C: 提供响应
+    C->>U: Prompts user for input
+    U-->>C: Provides responses
 
-    note over C: 客户端重试工具调用 <br/> 携带 inputResponses 和 requestState
+    note over C: Client retries tool call <br/> with inputResponses and requestState
     C->>S: tools/call (id: 2, ElicitResult, requestState)
-    note over S: 服务器重新构建状态<br/>完成执行
-    S-->>C: 结果（id: 2, ToolCallResult）
+    note over S: Server reconstitutes state<br/>Completes execution
+    S-->>C: Result (id: 2, CallToolResult)
 ```
 
 注意，每一步中的请求都是完全独立的：处理重试的服务器不需要除重试请求中直接包含的信息之外的任何信息。
+
+<a id="server-requirements-basic-workflow" />
 
 #### 服务器要求（基本工作流）
 

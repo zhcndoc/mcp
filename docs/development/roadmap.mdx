@@ -3,15 +3,27 @@ title: 路线图
 description: Model Context Protocol 路线图，涵盖核心维护者和工作组为下一次规范发布所推动的重点领域，以及这些领域如何影响 SEP 审核
 ---
 
-<Info>最后更新：**2026-08-22**</Info>
+<Info>最近更新：**2026-11-16**</Info>
 
 此页面概述了核心维护者对未来六到十二个月内协议发展的愿景，重点介绍下一次规范更新及后续版本的目标。页面描述了我们的主要战略目标，以及[工作组和兴趣组](/community/working-interest-groups)预计交付的成果。
+
+有关规范版本发布的时间及 SEP 纳入版本的安排，请参阅[发布周期](/community/release-cycle)。
 
 <Note>
 
 此路线图反映的是当前思路，而不是坚定承诺。优先级可能会发生变化，某些项目的交付方式可能与描述不同或被推迟，未在此列出的工作也可能仍会被纳入发布版本。
 
 </Note>
+
+<a id="next-release" />
+
+## 下一版本
+
+下一版规范计划于 **2027 年 3 月 30 日**发布，取代此前 2026 年 12 月的目标日期。这是采用六个月[发布周期](/community/release-cycle)的首个版本，使用 2026 年 8 月完成的规划。核心维护者审查窗口在发布前 **2.5 个月**的软冻结日关闭。[2027-03-30 发布页](https://voting.modelcontextprotocol.io/p/releases/2027-03-30)列出了确切的里程碑日期及计划纳入的 SEP，[审查议程](https://voting.modelcontextprotocol.io/p/agenda)列出了已排期的审查。
+
+2027 年 9 月版本的规划将于 2027 年 1 月下旬开始，2028 年 3 月版本的规划将于 2027 年 7 月下旬开始。
+
+发布周期生效前开启的 SEP 拉取请求依然有效，编号、讨论和已作出的决定均保留，作者无需关闭后重新开启。下次正式审查前，每份提案都需要获得工作组或核心维护者组的[支持](/community/sep-guidelines#sponsors)，并加入 [SEP 审查队列](/community/release-cycle#sep-review-queue)。已接受的提案保留接受状态，并须在软冻结日前达到最终版并合并，方可纳入本次发布。
 
 <a id="sep-prioritization" />
 ## SEP 优先级
@@ -31,11 +43,15 @@ description: Model Context Protocol 路线图，涵盖核心维护者和工作�
 核心维护者：[**Caitie McCaffrey**](https://github.com/CaitieM20)、[**Clare Liguori**](https://github.com/clareliguori)、[**Peter Alexander**](https://github.com/poita)
 智能体工作负载需要超越请求和响应的[消息传递模式](/specification/2026-07-28/basic/patterns)：运行数分钟的工作、主动推送的服务器、流式传输的结果，以及在工作进行期间对其进行引导的方式。MCP 已经围绕这些需求形成了一组概念，包括[Tasks](/extensions/tasks/overview)、[`subscriptions/listen`](/specification/2026-07-28/basic/patterns/subscriptions)和[进度通知](/specification/2026-07-28/basic/patterns/progress)，它们分散在多个工作组中。风险在于，当“服务器还没完成”时出现三种彼此不同的处理方式，而它们没有共享生命周期、取消模型或错误呈现方式。我们希望让它们能够组合使用。
 
+Agentic workloads need [messaging patterns](/specification/2026-07-28/basic/patterns) beyond request and response: work that runs for minutes, servers that push, results that stream, and a way to steer work mid-flight. MCP has grown a set of concepts for this, including [Tasks](/extensions/tasks/overview), [`subscriptions/listen`](/specification/2026-07-28/basic/patterns/subscriptions), and [progress notifications](/specification/2026-07-28/basic/patterns/progress), spread across multiple Working Groups. The risk is three answers to "the server isn't done yet" that don't share a lifecycle, a cancellation model, or an error surface. We want them to compose.
+
 **本路线图周期内：**
 
 - **服务器启动的事件**：[任务和事件工作组](/community/working-groups/tasks-events)。用于推送交付的渠道和订阅，包括 Webhooks。当我们通过任务和其他事件处理异步工作负载时，我们需要扩展，让服务器告诉客户端工作何时完成，而不必纯粹依赖昂贵的客户端轮询。
 - **组成审查**：[任务和事件](/community/working-groups/tasks-events) 和运输工作组，以及[特工](/community/interest-groups/agents) IG。制作中的原语（例如任务和触发器）需要相互干净地组合并适合具体的用例。
 除此之外，我们预计会继续推进 Tasks（[SEP-2663](/seps/2663-tasks-extension)），最终将该扩展纳入核心协议。
+
+Beyond these, we expect continued work on Tasks ([SEP-2663](/seps/2663-tasks-extension)) toward eventual inclusion of the extension in the core protocol.
 
 <a id="2-http-native-transport-unification-and-hardening" />
 ### 2. HTTP 原生传输统一与强化
@@ -70,6 +86,8 @@ MCP 授权假设在用户同意时，有一个人正在使用浏览器。越来�
 
 核心维护者：[**Kurtis Van Gent**](https://github.com/kurtisvg)、[**Peter Alexander**](https://github.com/poita)、[**Den Delimarsky**](https://github.com/localden)
 MCP 的工具调用接口一直运行良好。然而，`tools/call`允许同时返回`content`和`structuredContent`，这让服务器和客户端作者都感到困惑，并导致实现出现分歧。我们希望在本路线图周期内改进`tools/call`接口的形式，以实现更一致的语义。社区也反复反馈，服务器需要更多选项来引导客户端处理大量工具、资源和其他原语，因此我们将围绕**渐进式发现**开展专门工作，以定义实验性的服务器端发现机制应当是什么样的。
+
+MCP's tool calling interface has served well. However, `tools/call` allows returning both `content` and `structuredContent` at the same time, which has confused server and client authors alike and produced diverging implementations. We want to spend this roadmap period improving the shape of the `tools/call` interface for more consistent semantics. We also hear repeatedly from the community that servers need more options to guide clients through large sets of tools, resources, and other primitives, so we're starting a dedicated effort around **progressive discovery** to define what an experimental server-side discovery mechanism would look like.
 
 **本路线图周期内：**
 

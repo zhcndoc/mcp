@@ -5,11 +5,7 @@ title: 采样
 <div id="enable-section-numbers" />
 
 <Warning>
-  **已弃用**：自协议版本
-  `2026-07-28`
-  ([SEP-2577](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2577)) 起，采样功能已被弃用。
-  根据[功能生命周期政策](/community/feature-lifecycle)，在本次修订发布后，该功能至少会保留在规范中十二个月，然后才会具备移除资格。新的实现 **SHOULD NOT**
-  采用它；现有实现 **SHOULD** 迁移为直接集成 LLM 提供商 API。请参阅[已弃用功能注册表](/specification/draft/deprecated)。
+  **已弃用**：采样功能自协议版本 `2026-07-28` 起弃用（[SEP-2577](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2577)）。按[功能生命周期政策](/community/feature-lifecycle)，该功能在该修订版发布后至少保留十二个月，之后才可移除。新实现**不应**采用它，现有实现**应**迁移到直接集成 LLM 提供方 API 的方式。参阅[已弃用功能名录](/specification/draft/deprecated)。
 </Warning>
 
 模型上下文协议（MCP）提供了一种标准化方式，使服务器能够通过客户端请求语言模型进行 LLM 采样（“补全”或“生成”）。此流程允许客户端保持对模型访问、选择和权限的控制，同时使服务器能够利用 AI 能力——且无需服务器 API 密钥。服务器可以请求基于文本、音频或图像的交互，并可选择性地在提示词中包含来自 MCP 服务器的上下文。
@@ -37,6 +33,8 @@ MCP 中的采样允许服务器实现代理行为，通过使 LLM 调用能够 _
 服务器可以通过在其采样请求中提供 `tools` 数组和可选的 `toolChoice` 配置，请求客户端的 LLM 在采样期间使用工具。`tools` 数组中的工具定义仅限于采样请求范围——它们不需要对应于注册的工具。这使得服务器能够实现代理行为，其中 LLM 可以调用专门指定的工具，接收结果，并继续对话——所有都在单个采样请求流程中完成。
 
 客户端 **MUST** 通过 `sampling.tools` 能力声明对工具使用的支持，以接收启用工具的采样请求。服务器 **MUST NOT** 向未通过 `sampling.tools` 能力声明支持工具使用的客户端发送启用工具的采样请求。
+
+<a id="capabilities" />
 
 ## 能力
 
@@ -109,7 +107,7 @@ MCP 中的采样允许服务器实现代理行为，通过使 LLM 调用能够 _
         "role": "user",
         "content": {
           "type": "text",
-          "text": "法国的首都是哪里？"
+          "text": "What is the capital of France?"
         }
       }
     ],
@@ -124,8 +122,7 @@ MCP 中的采样允许服务器实现代理行为，通过使 LLM 调用能够 _
       "speedPriority": 0.5
     },
     "temperature": 0.1,
-    "systemPrompt": "你是一个乐于助人的助手。",
-    "includeContext": "thisServer",
+    "systemPrompt": "You are a helpful assistant.",
     "maxTokens": 100
   }
 }
@@ -357,6 +354,8 @@ sequenceDiagram
 }
 ```
 
+<a id="message-content-constraints" />
+
 ## 消息内容约束
 
 ### 工具结果消息
@@ -481,26 +480,28 @@ sequenceDiagram
     participant LLM
 
     Client->>Server: tools/call(id:1)
-    note right of Server: Server 需要更多信息
+    note right of Server: Server needs more info
     Server->>Client: InputRequiredResult(<br/>sampling/createMessage<br/>(messages + tools))
 
-    Note over Client,User: 人工介入审查
-    Client->>User: 呈现请求以供批准
-    User-->>Client: 审查并批准/修改
+    Note over Client,User: Human-in-the-loop review
+    Client->>User: Present request for approval
+    User-->>Client: Review and approve/modify
 
-    Note over Client,LLM: 模型交互
-    Client->>LLM: 转发批准的请求
-    LLM-->>Client: 返回生成结果
+    Note over Client,LLM: Model interaction
+    Client->>LLM: Forward approved request
+    LLM-->>Client: Return generation
 
-    Note over Client,User: 响应审查
-    Client->>User: 呈现响应以供批准
-    User-->>Client: 审查并批准/修改
+    Note over Client,User: Response review
+    Client->>User: Present response for approval
+    User-->>Client: Review and approve/modify
 
-    Note over Server,Client: 使用已批准的响应重放请求
-    Client-->>Server: tools/call(id:3, 返回已批准的响应)
+    Note over Server,Client: Replay Request with approved response
+    Client-->>Server: tools/call(id:2, Return approved response)
 ```
 
 ## 数据类型
+
+<a id="messages" />
 
 ### 消息
 
@@ -508,7 +509,7 @@ sequenceDiagram
 
 采样请求中的消息列表 **不应** 在不同请求之间保留。
 
-`content` 字段可以包含：
+`content` 字段包含单个内容块，或一个内容块数组。每个块都是以下类型之一，需遵守[消息内容约束](#message-content-constraints)：
 
 #### 文本内容
 
@@ -539,6 +540,36 @@ sequenceDiagram
 }
 ```
 
+<a id="tool-use-content" />
+
+#### 工具调用内容
+
+```json
+{
+  "type": "tool_use",
+  "id": "call_abc123",
+  "name": "get_weather",
+  "input": { "city": "Paris" }
+}
+```
+
+<a id="tool-result-content" />
+
+#### 工具结果内容
+
+```json
+{
+  "type": "tool_result",
+  "toolUseId": "call_abc123",
+  "content": [
+    {
+      "type": "text",
+      "text": "Weather in Paris: 18°C, partly cloudy"
+    }
+  ]
+}
+```
+
 ### 模型偏好
 
 MCP 中的模型选择需要仔细抽象，因为服务器和客户端可能使用具有不同模型产品的不同 AI 提供商。服务器不能简单地按名称请求特定模型，因为客户端可能无法访问该确切模型，或者可能更喜欢使用不同提供商的等效模型。
@@ -564,15 +595,15 @@ MCP 中的模型选择需要仔细抽象，因为服务器和客户端可能使�
 
 例如：
 
-```json
+```jsonc
 {
   "hints": [
-    { "name": "claude-3-sonnet" }, // 首选 Sonnet 类模型
-    { "name": "claude" } // 回退到任何 Claude 模型
+    { "name": "claude-3-sonnet" }, // Prefer Sonnet-class models
+    { "name": "claude" }, // Fall back to any Claude model
   ],
-  "costPriority": 0.3, // 成本不太重要
-  "speedPriority": 0.8, // 速度非常重要
-  "intelligencePriority": 0.5 // 中等能力需求
+  "costPriority": 0.3, // Cost is less important
+  "speedPriority": 0.8, // Speed is very important
+  "intelligencePriority": 0.5, // Moderate capability needs
 }
 ```
 
@@ -584,7 +615,7 @@ MCP 中的模型选择需要仔细抽象，因为服务器和客户端可能使�
 
 ### 上下文包含
 
-`includeContext` 参数指定客户端在其响应中应包含哪些上下文信息：
+`includeContext` 参数请求客户端将上下文信息附到提示词中：
 
 - `"none"`：无额外上下文。
 - `"thisServer"`：包含来自请求服务器的上下文。

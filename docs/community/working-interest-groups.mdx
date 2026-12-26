@@ -9,7 +9,7 @@ description: MCP 项目的工作组和兴趣组、加入或创建小组的方式
 ## 工作组和兴趣小组
 
 | | 工作组 | 兴趣组 |
-| --- | --- | --- |
+| --------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | 目的 | 制定具体方案 | 发现并讨论问题 |
 | 产出 | SEP、参考实现，或对项目（例如 Inspector、Registry 或 SDK）的管理 | 问题陈述、用例、建议，以及对工作组和 SEP 的意见 |
 | 决策 | 对范围内事项作出有约束力的决定：先寻求宽松共识，再投票，必要时升级 | 通过宽松共识形成不具约束力的建议 |
@@ -23,7 +23,9 @@ description: MCP 项目的工作组和兴趣组、加入或创建小组的方式
 ## 当前组
 
 工作组：
+
 - [Apps](/community/working-groups/apps)
+- [核心原语](/community/working-groups/core-primitives)
 - [文件上传](/community/working-groups/file-uploads)
 - [文件系统](/community/working-groups/filesystems)
 - [治理](/community/working-groups/governance)
@@ -38,6 +40,9 @@ description: MCP 项目的工作组和兴趣组、加入或创建小组的方式
 - [Tasks and Events](/community/working-groups/tasks-events)
 - [Transports](/community/working-groups/transports)
 兴趣组：
+
+Interest groups:
+
 - [Agents](/community/interest-groups/agents)
 - [授权](/community/interest-groups/auth)
 - [企业](/community/interest-groups/enterprise)
@@ -59,6 +64,7 @@ description: MCP 项目的工作组和兴趣组、加入或创建小组的方式
 每个小组都有一名或多名负责人；兴趣组中的负责人称为召集人。负责人或召集人至少须达到[成员](/community/contributor-ladder#member)级别，并持续参与小组职责范围内的工作。他们须能够跨组织协调合作、公平地呈现不同观点，并负责小组日常运作。对工作组负责人而言，这通常意味着每周投入 2 至 3 小时。小组及其负责人须由至少两名核心维护者或一名首席维护者赞助。
 
 每位领导和协调员必须：
+
 - 在[会议和渠道](#meetings-and-channels)下安排和召开定期会议
 - 与参与者制定议程并提前发布
 - 确保会议记录已发布
@@ -66,6 +72,9 @@ description: MCP 项目的工作组和兴趣组、加入或创建小组的方式
 - 保持[访问存储库](https://github.com/modelcontextprotocol/access)中的成员列表和访问列表为最新
 - 招募并保留跨组织和观点的广泛成员
 工作组负责人还必须：
+
+A WG Lead must also:
+
 - 通过 [SEP 流程](/community/sep-guidelines) 推动小组提案得到解决
 - 对小组范围内的 SEP 进行分流；关闭不符合路线图的 SEP 时，在拉取请求中书面说明理由。作者可以向核心维护者提出申诉。
 - 将受阻的决策上报给核心维护人员，并提供清晰的背景信息
@@ -74,11 +83,13 @@ description: MCP 项目的工作组和兴趣组、加入或创建小组的方式
 - 在[报告](#reporting)下发布季度更新
 领导小组不要求具备维护者身份，并可作为晋升为[维护者](/community/contributor-ladder#maintainer)的经历。尚未成为维护者的负责人或召集人会与维护者协作处理合并决定。领导权限涵盖小组运作，不包括规范批准。工作组负责人可以为本组范围内的提案[提供 SEP 赞助](/community/sep-guidelines#sponsors)。
 
+Leading a group does not require Maintainer status, and it counts toward advancement to [Maintainer](/community/contributor-ladder#maintainer). A Lead or Facilitator who is not a Maintainer works with one for merge decisions. Lead authority covers group operations, not specification approval. A WG Lead may [sponsor SEPs](/community/sep-guidelines#sponsors) within the group's scope.
+
 <a id="participation-levels" />
 ## 参与级别
 
 | 级别 | 说明 | 权限 |
-| --- | --- | --- |
+| ---------------- | ------------------------------------------------- | ------------------------------------------------------------------ |
 | 观察者 | 对小组工作感兴趣的人 | 可旁听会议并有限参与讨论 |
 | 参与者 | 积极参与小组讨论的人 | 可提出议程事项并参与异步投票 |
 | 工作组成员 | 持续贡献且具备相关专业知识的人 | 计入法定人数（仅适用于工作组） |
@@ -114,6 +125,7 @@ description: MCP 项目的工作组和兴趣组、加入或创建小组的方式
 ## 会议和渠道
 
 各小组负责人自行设定会议频率、形式和时长，没有统一的固定节奏。每次小组会议都必须：
+
 - 向所有社区参与者开放，不得举行闭门或仅限组织内部的会议。
 - 至少提前 7 天发布在 [meet.modelcontextprotocol.io](https://meet.modelcontextprotocol.io) 上。
 - 提供公开议程；会议前在 [GitHub 会议记录讨论区](https://github.com/modelcontextprotocol/modelcontextprotocol/discussions/)发布议程或其链接。
@@ -142,7 +154,7 @@ description: MCP 项目的工作组和兴趣组、加入或创建小组的方式
 <a id="interest-group" />
 ### 兴趣小组
 
-在 [Discord](https://discord.gg/6CSzBmMkjX) 的 `#wg-ig-group-creation` 频道填写创建模板。核心维护者会审查提案；兴趣组及其召集人也须获得相同的赞助。获得赞助后，召集人组织兴趣组，并按相同方式提交章程，文件存放在 `docs/community/interest-groups/` 下。
+请在 [Discord](https://discord.gg/modelcontextprotocol) 的 `#wg-ig-group-creation` 频道填写创建模板。核心维护者会审查提议，该组及协调员需要获得同一支持方的认可。获得支持后，协调员组织该组，并按相同方式提交章程，将文件放在 `docs/community/interest-groups/` 下。
 
 <a id="amending-or-retiring-a-group" />
 ## 修改或撤销一个组

@@ -4,13 +4,7 @@ title: 架构
 
 <div id="enable-section-numbers" />
 
-The Model Context Protocol (MCP) follows a client-host-server architecture where each
-host can run multiple client instances. MCP is a stateless protocol: every request is
-self-contained and carries its own protocol version and capabilities.
-This architecture enables users to integrate AI capabilities across applications while
-maintaining clear security boundaries and isolating concerns. Built on JSON-RPC, MCP
-provides a protocol focused on context exchange and sampling coordination between
-clients and servers.
+模型上下文协议（MCP）采用客户端、宿主、服务器架构，每个宿主可运行多个客户端实例。MCP 是无状态协议，每个请求都是自包含的，并携带自己的协议版本和能力。该架构让用户可以跨应用集成 AI，同时保持清晰的安全边界和职责隔离。MCP 基于 JSON-RPC，专注于客户端和服务器之间的上下文交换。
 
 ## 核心组件
 
@@ -55,7 +49,7 @@ graph LR
 - 控制客户端连接权限和生命周期
 - 执行安全策略和同意要求
 - 处理用户授权决策
-- 协调 AI/LLM 集成和采样
+- 协调 AI / LLM 集成
 - 管理跨客户端的上下文聚合
 
 ### 客户端
@@ -76,9 +70,11 @@ graph LR
 
 - 通过 MCP 基元暴露资源、工具和提示
 - 独立运行，职责明确
-- 通过回复中的 `InputRequiredResult` 请求客户端输入（采样、询问、根）
+- 在响应中通过 `InputRequiredResult` 请求客户端输入（例如引导获取[^deprecated-input]）
 - 必须遵守安全约束
 - 可以是本地进程或远程服务
+
+[^deprecated-input](/specification/draft/deprecated): 采样和根目录请求也通过 `InputRequiredResult` 投递，但自协议版本 `2026-07-28` 起，这两项功能均已弃用，新实现不应使用。参阅[已弃用的功能]。
 
 ## 设计原则
 
@@ -112,43 +108,42 @@ MCP 建立在几个关键设计原则之上，这些原则指导其架构和实�
 
 ## 能力协商
 
-模型上下文协议使用一种基于能力的协商系统，客户端和服务器会在每个请求中声明其支持的功能。客户端会在每个请求的 `_meta.io.modelcontextprotocol/clientCapabilities` 中包含其能力。服务器会在
-[`server/discover`](/specification/draft/server/discover) 的响应中公布其能力，客户端可以在任何其他请求之前调用它，以便提前发现能力。
+模型上下文协议采用基于能力的协商机制，由客户端和服务器声明其支持的功能。客户端在每次请求中的 `_meta.io.modelcontextprotocol/clientCapabilities` 声明自己的能力。服务器在响应 [`server/discover`](/specification/draft/server/discover) 时公布能力。客户端可先调用这个方法，再发送其他请求，以便提前发现服务器能力。
 
 - 服务器声明诸如工具支持、资源订阅和提示模板之类的能力
-- 客户端声明诸如采样支持和询问处理之类的能力
+- 客户端声明处理引导获取等能力
 - 双方必须在整个交互过程中遵守已声明的能力
 - 可以通过对协议的扩展来协商额外能力
 
 ```mermaid
 sequenceDiagram
-    participant Host as 宿主
-    participant Client as 客户端
-    participant Server as 服务器
+    participant Host
+    participant Client
+    participant Server
 
-    opt 发现
+    opt Discovery
         Client->>Server: server/discover
-        Server-->>Client: 支持的版本 + 能力
+        Server-->>Client: supported versions + capabilities
     end
 
     loop Client Requests
         Host->>Client: User- or model-initiated action
         Client->>Server: Request (with _meta: version, clientCapabilities)
         alt Server requires client input
-            Server-->>Client: InputRequiredResult (e.g. sampling/createMessage)
-            Client->>Host: Forward to AI
-            Host-->>Client: AI response
+            Server-->>Client: InputRequiredResult (e.g. elicitation/create)
+            Client->>Host: Ask user for input
+            Host-->>Client: User response
             Client->>Server: Original request (with input)
         end
-        Server-->>Client: 响应
-        Client-->>Host: 更新 UI 或向模型返回结果
+        Server-->>Client: Response
+        Client-->>Host: Update UI or respond to model
     end
 
-    opt 订阅
-        Client->>Server: subscriptions/listen（toolsListChanged、resourceSubscriptions、…）
+    opt Subscriptions
+        Client->>Server: subscriptions/listen (toolsListChanged, resourceSubscriptions, …)
         Server--)Client: notifications/subscriptions/acknowledged
-        loop 流式传输
-            Server--)Client: notifications/*（附带 subscriptionId 标记）
+        loop Stream
+            Server--)Client: notifications/* (tagged with subscriptionId)
         end
     end
 ```

@@ -8,7 +8,7 @@ description: 模型上下文协议的可选扩展
 
 MCP 扩展是规范的可选补充，定义了核心协议之外的能力。扩展支持模块化（例如，身份验证等独立功能）、专业化（例如，特定行业的逻辑）或实验性（例如，正在孵化以潜在纳入核心的功能）的功能。
 
-扩展使用唯一的 _extension identifier_ 进行标识，其格式为：`{vendor-prefix}/{extension-name}`，例如 `io.modelcontextprotocol/oauth-client-credentials`。标识符遵循与 [`_meta` keys](/specification/draft/basic/index#meta) 相同的规则，但必须带有前缀。官方扩展使用 `io.modelcontextprotocol` 供应商前缀。
+扩展通过唯一的_扩展标识符_区分，格式为 `{vendor-prefix}/{extension-name}`，例如 `io.modelcontextprotocol/oauth-client-credentials`。标识符遵循 [`_meta` 键](/specification/draft/basic/index#_meta)的规则，必须有前缀。官方扩展使用 `io.modelcontextprotocol` 作为供应商前缀。
 
 <Tip>
 
@@ -20,13 +20,14 @@ MCP 扩展是规范的可选补充，定义了核心协议之外的能力。扩�
 ## 扩展生命周期
 
 每个扩展都处于三个阶段之一，稍后可能会提升到核心规范中。该阶段决定允许哪些更改、谁批准这些更改以及实施者可以期望什么。有关完整详细信息，请参阅 [SEP-3392：扩展生命周期](/seps/3392-extension-lifecycle)。
+
 | 阶段            | 协议变更                                      | 变更批准者  | 进入方式                            | 实施者可以期待什么                            |
-| ---------------- | ----------------------------------------------------- | -------------------- | -------------------------------- | ------------------------------------------------------- |
-| **Experimental** | 随时更改，恕不另行通知               | 扩展维护者 | 由扩展维护者添加 | 什么也没有。设计可能会改变或消失。            |
+| ---------------- | ----------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| **实验性** | 可随时更改，无须通知 | 扩展维护者 | 由扩展维护者添加，或由任何维护者创建 `experimental-ext-` 仓库 | 无保证。设计可能变更或移除。 |
 | **Beta**         | 任何改变，预计突破性改变很少见 | 扩展维护者 | 扩展轨道 SEP             | 欢迎实际使用。重大变更已记录在案。 |
 | **Stable**       | 仅具有新的核心协议修订版                | 扩展维护者 | 第二次扩展轨道 SEP      | 行为在协议修订版中是固定的。           |
 
-扩展一开始是实验性的，并且必须通过 Beta 阶段。从 Beta 版开始，它要么变为稳定版，要么标准轨道 SEP 将其提升为核心规范。稳定的扩展也可以稍后升级。每个 Beta 扩展都会说明其预期目标（稳定版或核心版），在 Beta 版期间可能会发生变化。
+扩展从实验性阶段开始，必须经过 Beta 阶段，除非核心维护者通过有记录的投票免除此要求。Beta 扩展可进入稳定阶段，也可通过标准轨道 SEP 升入核心规范。稳定扩展同样可在之后升入核心规范。每个 Beta 扩展都会声明预期进入的阶段（稳定或核心），在 Beta 期间仍可调整。
 
 当扩展的阶段改变时，它的标识符不会改变。
 
@@ -34,6 +35,8 @@ MCP 扩展是规范的可选补充，定义了核心协议之外的能力。扩�
 ## 官方扩展存储库
 
 官方扩展位于 [模型上下文协议 GitHub 组织](https://github.com/modelcontextprotocol/) 的存储库中，前缀为 `ext-`。一个存储库可以在不同阶段保存多个相关扩展。在存储库内，保存扩展规范的目录显示其阶段：`specification/experimental/`、`specification/beta/` 或 `specification/stable/`。升级为核心规范或已结束的扩展移至 `specification/archived/`。
+
+早于此生命周期流程建立的仓库仍在迁移到这一结构，因此请以以下表格所列的当前阶段为准。
 
 <a id="mcp-authorization-extensions" />
 ### MCP 授权扩展
@@ -63,8 +66,8 @@ MCP 扩展是规范的可选补充，定义了核心协议之外的能力。扩�
 </Card>
 
 | 扩展                             | 阶段  | 说明                                                                                                      |
-| ------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------- |
-| [MCP Apps](/extensions/apps/overview) | Stable | 允许 MCP 服务器在对话中内嵌显示交互式 UI 元素（图表、表单、视频播放器） |
+| ------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| [MCP Apps](/extensions/apps/overview) | 稳定 | 允许 MCP 服务器在对话中内联显示交互式界面元素，例如图表、表单和视频播放器。 |
 
 要开始构建 MCP 应用，请参阅 [快速入门指南](/extensions/apps/build#getting-started) 或阅读完整的 [MCP 应用文档](https://apps.extensions.modelcontextprotocol.io/api/documents/Quickstart.html)。
 
@@ -78,6 +81,7 @@ MCP 扩展是规范的可选补充，定义了核心协议之外的能力。扩�
 >
   长时间运行操作的扩展。
 </Card>
+
 | 扩展                               | 阶段         | 说明                                                                                                   |
 | --------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------- |
 | [MCP Tasks](/extensions/tasks/overview) | Beta，目标为 Core | 用于长时间运行操作的异步任务执行，具有轮询、飞行中输入和持久句柄。 |
@@ -109,9 +113,24 @@ MCP 扩展是规范的可选补充，定义了核心协议之外的能力。扩�
 >
   MCP 服务器元数据的 HTTP 发现。
 </Card>
+
 | 扩展                                   | 阶段                            | 说明                                                        |
 | ------------------------------------------- | -------------------------------- | ------------------------------------------------------------------ |
 | [Server Cards](/seps/2127-mcp-server-cards) | Beta，目标阶段待定 | 允许客户端在连接到服务器之前发现服务器的元数据。 |
+
+### MCP Events
+
+<Card
+  title="modelcontextprotocol/ext-events"
+  icon="github"
+  href="https://github.com/modelcontextprotocol/ext-events"
+>
+  订阅上游系统的事件。
+</Card>
+
+| 扩展                                                                             | 阶段  | 说明                                                                 |
+| ------------------------------------- | -------------------------------- | -------------------------------------------------------------------------- |
+| [事件](/extensions/events/overview) | Beta，尚未声明目标阶段 | 订阅上游事件，通过轮询、推送或 Webhook 接收。 |
 
 <a id="experimental-extensions" />
 ## 实验性扩展
@@ -120,11 +139,21 @@ MCP 扩展是规范的可选补充，定义了核心协议之外的能力。扩�
 
 实验扩展位于现有 `ext-` 存储库中的 `specification/experimental/` 下，或者位于其自己的带有 `experimental-ext-` 前缀的存储库中（例如，`experimental-ext-interceptors`）。 `experimental-ext-` 存储库中的所有内容都是实验性的。
 
+以下仓库包含实验性工作：
+
+| 仓库 | 说明 |
+| -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [experimental-ext-interceptors](https://github.com/modelcontextprotocol/experimental-ext-interceptors) | 拦截、验证并转换工具调用和资源读取等操作。 |
+| [experimental-ext-variants](https://github.com/modelcontextprotocol/experimental-ext-variants) | 允许服务器提供自身的多个变体供客户端选择。 |
+| [experimental-ext-tool-annotations](https://github.com/modelcontextprotocol/experimental-ext-tool-annotations) | 用于操作元数据和信任评估的工具注解草案。 |
+| [experimental-ext-file-uploads](https://github.com/modelcontextprotocol/experimental-ext-file-uploads) | 在客户端和工具之间通过带外方式传输文件。 |
+| [experimental-ext-filesystems](https://github.com/modelcontextprotocol/experimental-ext-filesystems) | 支持单次读取以外的资源操作，例如列出、搜索和写入。 |
+
 <a id="ground-rules" />
 ### 基本规则
 
 - 每个实验扩展都需要与工作组或兴趣组相关联
-- 发布的包需要清楚地表明其实验状态（例如，在 README 和包名称中）
+- `experimental-ext-` 仓库须清楚标明实验性状态，例如在 README 中说明。所发布的软件包名称也须体现这一点
 - 实施者应该固定到标签或提交，因为实验扩展的两个修订版不需要兼容
 - [核心维护者](/community/contributor-ladder#core-maintainer) 保留对实验性扩展的监督，包括存档或删除它们的能力
 
@@ -153,16 +182,22 @@ SDK 可以选择实现扩展，但这不是协议一致性的必要条件。SDK 
 <Note>
 
 默认情况下，扩展始终处于禁用状态，并且在每个阶段都需要开发人员明确选择加入。
+
 </Note>
 
 <a id="evolution" />
 ### 演进
 
-对扩展的更改由其扩展维护者批准，不需要核心维护者审查。可能发生的变化取决于阶段：
+扩展变更由其扩展维护者批准，无需核心维护者审查。只有变更阶段时需要核心维护者批准。各阶段允许变更的范围如下：
+
 - **实验性**：任何时间，任何事情。
-- **Beta**：更喜欢附加更改，例如设置对象中的新可选字段或功能标志。允许进行重大变更，但应尽量少见并分批进行，首先在工作组或兴趣组中宣布，并记录在变更日志中。进行重大更改的扩展应在其设置对象中添加或增加 `revision` 字符串，以便对等方可以检测到不匹配。
+- **Beta**：优先采用增量变更，例如给设置对象添加可选字段或能力标志。允许破坏性变更，但应尽量少做并批量处理，先在工作组或兴趣组中公告，再记录于变更日志。
 - **稳定**：作为针对核心协议修订的修订版发布，例如 `specification/stable/<name>/2026-07-28/`。已发布的修订版是不可变的。更改会累积在 `draft/` 目录中，并且仅在新的核心协议修订版中生效。一对对等点的扩展行为是为它们协商的协议修订版定义的行为。
 重大更改保留了扩展程序的标识符。仅当新旧行为必须在一个协议修订版下共存时，才使用新标识符（例如，`io.modelcontextprotocol/my-extension-v2`）。
+
+Breaking changes keep the extension's identifier. A new identifier (e.g., `io.modelcontextprotocol/my-extension-v2`) is used only when old and new behavior must coexist under one protocol revision.
+
+实验性或 Beta 扩展在进行破坏性变更时，应在设置对象中加入或递增 `revision` 字符串，使对等方可以检测到不匹配。未提供 `revision` 表示采用初始修订版本。对等方收到不能识别的 `revision` 时，不应启用该扩展。
 
 **破坏性变更**是指任何会导致现有实现失败或行为不正确的修改，包括：
 
@@ -252,10 +287,14 @@ SDK 可以选择实现扩展，但这不是协议一致性的必要条件。SDK 
 ### 基于初始化的版本
 
 扩展在 `2026-07-28` 版本中成为协议的正式部分。在此之前，许多 SDK、客户端和服务器已经在 [`initialize` 握手](/specification/2025-11-25/basic/lifecycle#initialization) 期间协商了 `2025-11-25` 及更早版本的扩展，在请求中使用 `params.capabilities.extensions`，在响应中使用 `result.capabilities.extensions`。扩展标识符和设置对象遵循与上述相同的规则。
+
 <Note>
 
 `extensions` 字段不是这些协议版本的已发布架构的一部分，并且不需要支持它来实现一致性。我们鼓励可以承载 `capabilities.extensions` 到 `initialize` 的 SDK 这样做，以便扩展在不同协议版本之间一致地工作。检查您的 SDK 是否可以发送和接收此字段，并且扩展程序是否支持协商的协议版本。如果对方的功能省略了 `extensions`，或省略了给定的扩展，则将该扩展视为不受支持，并遵循[优雅降级](#graceful-degradation)。
+
 </Note>
+
+**Client request**
 
 **客户要求**
 客户端在 `initialize` 请求中通告扩展支持：
@@ -268,9 +307,7 @@ SDK 可以选择实现扩展，但这不是协议一致性的必要条件。SDK 
   "params": {
     "protocolVersion": "2025-11-25",
     "capabilities": {
-      "roots": {
-        "listChanged": true
-      },
+      "elicitation": {},
       "extensions": {
         "io.modelcontextprotocol/ui": {
           "mimeTypes": ["text/html;profile=mcp-app"]
@@ -284,6 +321,8 @@ SDK 可以选择实现扩展，但这不是协议一致性的必要条件。SDK 
   }
 }
 ```
+
+**Server response**
 
 **服务器响应**
 服务器在 `initialize` 响应中通告扩展支持：

@@ -11,8 +11,8 @@ title: 概览
 - **消息模式**：核心协议支持的消息传递模式，包括请求与响应、多轮请求（MRTR）以及订阅和通知
 - **授权**：用于基于 HTTP 传输的身份验证和授权框架
 - **服务器特性**：服务器公开的资源、提示和工具
-- **客户端特性**：由客户端提供的引发、采样和根目录列表
-- **实用工具**：日志记录和参数补全等横切关注点
+- **客户端功能**：由客户端提供的引导获取。采样和根目录列表[已弃用](/specification/2026-07-28/deprecated)
+- **实用功能**：参数补全与分页等通用功能。日志记录[已弃用](/specification/2026-07-28/deprecated)
 
 所有实现 **必须** 支持基础协议、版本控制，
 以及消息模式。其他组件 **可以** 根据
@@ -45,6 +45,8 @@ MCP 客户端和服务器之间的所有消息**必须**遵循
 - 请求**必须**包含一个字符串或整数 ID。
 - 与基础 JSON-RPC 不同，ID**不得**为 `null`。
 - 请求 ID**不得**与发送方已发出且尚未收到响应的任何其他请求的 ID 匹配。
+
+<a id="responses" />
 
 ### 响应
 
@@ -98,10 +100,12 @@ MCP 客户端和服务器之间的所有消息**必须**遵循
 }
 ```
 
-- 错误响应**必须**包含与其对应请求相同的 ID（除非由于格式错误的请求导致无法读取 ID）。
+- 错误响应**必须**包含对应请求的同一 ID，除非请求格式错误导致无法读取其 ID。
 - 错误响应**必须**包含一个带有 `code` 和 `message` 的 `error` 字段。
 - 错误代码**必须**为整数。
 - 错误响应**可以**包含一个 `data` 成员，用于提供任意类型的附加信息，例如嵌套错误。
+
+<a id="error-codes" />
 
 #### 错误代码
 
@@ -152,8 +156,10 @@ MCP 定义了以下错误代码：
 模型上下文协议（MCP）支持若干[消息模式](/specification/2026-07-28/basic/patterns)，用于定义客户端和服务器如何交互：
 
 1. **[请求与响应](/specification/2026-07-28/basic/patterns#request-and-response)**：客户端向服务器发送请求，服务器以结果或错误进行响应。
-2. **[多轮往返请求（MRTR）](/specification/2026-07-28/basic/patterns#multi-round-trip-requests)**：服务器需要额外的客户端输入（采样、询问或 roots）来完成请求。
+2. **[多轮往返请求（MRTR）](/specification/2026-07-28/basic/patterns#multi-round-trip-requests)**：服务器需要额外的客户端输入（例如通过引导获取）才能完成请求。
 3. **[订阅并通知](/specification/2026-07-28/basic/patterns#subscribe-and-notify)**：客户端订阅来自服务器的通知流，这些通知会在发生时发送。
+
+<a id="statelessness" />
 
 ## 无状态性
 
@@ -200,6 +206,8 @@ MCP 为 HTTP 提供了一个 [授权](/specification/2026-07-28/basic/authorizat
 另外还有一个
 [JSON Schema](https://github.com/modelcontextprotocol/specification/blob/main/schema/2026-07-28/schema.json)，
 它会从 TypeScript 的唯一事实来源自动生成，用于各种自动化工具。
+
+<a id="json-schema-usage" />
 
 ## JSON Schema 的使用
 
@@ -255,8 +263,7 @@ MCP 支持 JSON Schema，遵循以下规则：
 
 ### `$ref` 解析
 
-JSON Schema 2020-12 允许 `$ref` 指向绝对 URI。实现 **MUST NOT**
-自动解析可解析到网络 URI 的 `$ref` 值。
+JSON Schema 2020-12 允许 `$ref` 指向绝对 URI。对于可解析为网络 URI 的 `$ref`，实现**不得**自动解除引用，其中包括位于 `address.json` `https:` 下的 `$ref` 等相对 `$id`。
 
 实现 **MAY** 提供一种可选模式，用于获取非本地 `$ref`，但该功能
 **MUST** 默认禁用，并且 **SHOULD** 强制使用主机允许列表，或至少拒绝回环、链路本地和私有网络地址，设置超时和
@@ -303,12 +310,13 @@ MCP 为协议级元数据保留了某些键名，如下所述；
 以下 `_meta` 键由本规范保留：
 
 | 键                                           | 描述                                                  | 定义于                                                                  |
-| -------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------- |
+| -------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------- |
 | `progressToken`                              | 将请求纳入进度通知                                  | [进度](/specification/2026-07-28/basic/patterns/progress)              |
 | `io.modelcontextprotocol/protocolVersion`    | 请求的协议版本                                       | 每请求协议字段（如下）                                                   |
 | `io.modelcontextprotocol/clientInfo`         | 客户端名称和版本                                     | 每请求协议字段（如下）                                                   |
 | `io.modelcontextprotocol/clientCapabilities` | 与请求相关的客户端能力                               | 每请求协议字段（如下）                                                   |
 | `io.modelcontextprotocol/logLevel`           | 服务器应为该请求发出的最低日志级别                   | [日志](/specification/2026-07-28/server/utilities/logging)             |
+| `io.modelcontextprotocol/serverInfo` | 服务器名称和版本 | 每条响应的协议字段（见下文） |
 | `io.modelcontextprotocol/subscriptionId`     | 将通知与其来源订阅关联起来                           | [订阅](/specification/2026-07-28/basic/patterns/subscriptions)         |
 | `traceparent`、`tracestate`、`baggage`       | OpenTelemetry 追踪上下文传播                         | OpenTelemetry 追踪上下文（如下）                                         |
 
@@ -326,7 +334,7 @@ MCP 为协议级元数据保留了某些键名，如下所述；
 [版本控制与兼容性][lifecycle]。
 
 | 键                                           | 类型                 | 必需 | 描述                                                  |
-| -------------------------------------------- | -------------------- | ---- | ----------------------------------------------------- |
+| -------------------------------------------- | -------------------- | -------- | --------------------------------------------------------- |
 | `io.modelcontextprotocol/protocolVersion`    | `string`             | 是   | 该请求的协议版本（例如，`"2026-07-28"`）               |
 | `io.modelcontextprotocol/clientInfo`         | `Implementation`     | 否   | 客户端名称和版本                                      |
 | `io.modelcontextprotocol/clientCapabilities` | `ClientCapabilities` | 是   | 与该请求相关的客户端能力                              |
@@ -352,7 +360,7 @@ HTTP 上，响应状态**必须**为 `400 Bad Request`。
 `io.modelcontextprotocol/*` 字段，除非明确配置为不这样做，以便在不依赖任何先前连接状态的情况下识别自身：
 
 | 键                                  | 类型             | 必需 | 描述                 |
-| ------------------------------------ | ---------------- | ---- | -------------------- |
+| ------------------------------------ | ---------------- | -------- | ----------------------- |
 | `io.modelcontextprotocol/serverInfo` | `Implementation` | 否   | 服务器名称和版本     |
 
 <Note>
@@ -393,6 +401,12 @@ HTTP 上，响应状态**必须**为 `400 Bad Request`。
       "location": "New York"
     },
     "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "ExampleClient",
+        "version": "1.0.0"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {},
       "traceparent": "00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01"
     }
   }

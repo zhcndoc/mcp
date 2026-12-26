@@ -10,12 +10,7 @@ instructions for interacting with language models. Clients can discover availabl
 prompts, retrieve their contents, and provide arguments to customize them.
 
 <Note>
-  For brevity, the request examples on this page omit the `_meta` request
-  metadata (`io.modelcontextprotocol/protocolVersion`,
-  `io.modelcontextprotocol/clientInfo`, and
-  `io.modelcontextprotocol/clientCapabilities`). Every request **MUST** include
-  the required `_meta` fields; see
-  [`_meta`](/specification/2026-07-28/basic/index#meta).
+  为简洁起见，本页请求示例省略了 `_meta` 请求元数据（`io.modelcontextprotocol/protocolVersion`、`io.modelcontextprotocol/clientInfo` 和 `io.modelcontextprotocol/clientCapabilities`）。每个请求仍**必须**包含必需的 `_meta` 字段。参阅 [`_meta`](/specification/2026-07-28/basic/index#_meta)。
 </Note>
 
 ## User Interaction Model
@@ -174,7 +169,12 @@ capability **SHOULD** send a notification to clients that have opened a
 ```json
 {
   "jsonrpc": "2.0",
-  "method": "notifications/prompts/list_changed"
+  "method": "notifications/prompts/list_changed",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/subscriptionId": "listen-1"
+    }
+  }
 }
 ```
 

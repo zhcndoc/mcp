@@ -6,6 +6,10 @@ title: 进度
 
 模型上下文协议（MCP）支持通过通知消息对长时间运行的操作进行可选的进度跟踪。服务器**可以**发送进度通知，以报告客户端所发出请求的状态。
 
+<Note>
+  为简洁起见，本页的请求示例仅显示 `progressToken`，省略 `_meta` 请求元数据（`io.modelcontextprotocol/protocolVersion`、`io.modelcontextprotocol/clientInfo` 和 `io.modelcontextprotocol/clientCapabilities`）。每个请求仍**必须**包含必需的 `_meta` 字段。参阅 [`_meta`](/specification/2026-07-28/basic/index#_meta)。
+</Note>
+
 ## 进度流程
 
 当客户端希望为某个请求_接收_进度更新时，它会在请求元数据中包含一个

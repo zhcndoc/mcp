@@ -3,12 +3,15 @@ title: SEP 指南
 description: 介绍何时需要规范增强提案，以及提案从拉取请求到 Final 的流程。
 ---
 
-本页说明何时需要规范增强提案（SEP），以及提案从拉取请求到 Final 的处理流程。SEP 是一份设计文档，用简明的技术规范描述一项功能或流程，并说明设计理由。作者负责推动社区达成共识，并记录不同意见。[SEP-1850](/seps/1850) 确立了此流程，[SEP-2484](/seps/2484) 确立了一致性测试门槛。修改这两项流程都需要提交流程类 SEP。本页的赞助规则遵循 [SEP-3398](/seps/3398)。
+规范增强提案（SEP）是一份设计文档，描述功能或流程并解释其理由。作者负责推动形成共识并记录异议。
+
+对 SEP 流程的变更需要提交流程类 SEP。
 
 <a id="when-you-need-a-sep" />
 ## 当您需要 SEP 时
 
 以下变更需要编写 SEP：
+
 - 新的、更改的或删除的协议功能或方法（新的 RPC 方法，例如 `tools/execute`、新的功能协商字段、传输的更改）
 - 任何不向后兼容的更改
 - 消息格式或模式结构的更改
@@ -16,6 +19,8 @@ description: 介绍何时需要规范增强提案，以及提案从拉取请求�
 - 治理或流程变更
 - 任何有争议的或有几个看似合理的设计，例如授权工作方式的改变
 错误修复、澄清、编辑性修改、现有功能的新示例、不改变行为的架构修正和测试，都通过普通拉取请求提交。治理文件本身的修订遵循 [SEP-2085](/seps/2085) 中的流程，而不是本流程。如有疑问，请先在 [Discord](/community/communication#discord) 中询问。
+
+错误修复、说明澄清、编辑调整、现有功能的新示例、不改变行为的模式修复以及测试，可通过普通拉取请求提交。治理文档本身的修订遵循[修订流程](/community/governance#amendments)。若不确定，可先在 [Discord](/community/communication#discord) 询问。
 
 <a id="sep-types" />
 ## SEP 类型
@@ -28,7 +33,7 @@ description: 介绍何时需要规范增强提案，以及提案从拉取请求�
 <a id="before-you-write" />
 ## 在你写之前
 
-正式审查前，SEP 需要由工作组或核心维护者团队赞助（参见[赞助人](#sponsors)）。
+正式审查前，SEP 须获得一个工作组或核心维护者组的支持（见[支持方](#sponsors)）。大多数提案从工作组开始。
 
 要获得工作组赞助：
 
@@ -57,8 +62,8 @@ flowchart TD
     Superseded["superseded"]
 
     Idea -->|"Developed in the open,<br/>no sponsor yet"| DraftPR
-    Idea -->|"Working group<br/>agrees to sponsor"| Draft
-    DraftPR -->|"Working group<br/>agrees to sponsor"| Draft
+    Idea -->|"Working group or Core Maintainers<br/>agree to sponsor"| Draft
+    DraftPR -->|"Working group or Core Maintainers<br/>agree to sponsor"| Draft
     DraftPR -->|"180 days without a sponsor"| Dormant
     Dormant -->|"Sponsor found, PR reopened"| Draft
     Draft --> Withdrawn
@@ -73,10 +78,10 @@ flowchart TD
 
 1. 将 [`seps/TEMPLATE.md`](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/seps/TEMPLATE.md) 复制为 `seps/0000-<slug>.md` 并填写。
 2. 按照[拉取请求标题指南](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/CONTRIBUTING.md#pull-request-titles)，在[规范仓库](https://github.com/modelcontextprotocol/modelcontextprotocol)中创建拉取请求，标题采用 `sep: <description>` 格式，例如 `sep: propose task cancellation`。尚未加入 `modelcontextprotocol` GitHub 组织的作者，请工作组负责人或[赞助人](#sponsors)代为创建拉取请求，并在其中注明作者。
-3. SEP 编号就是 PR 编号。创建 PR 后，按编号重命名文件（例如 PR #1850 对应 `seps/1850-<slug>.md`），更新文件头部，然后运行 `npm run generate:seps`，否则 `check:seps` CI 作业会失败。将 PR 标题改为 `sep(SEP-1850): <description>`。后续提交即可，无需 amend 或强制推送。之后有关该 SEP 的拉取请求都应以 `SEP-1850` 为范围，并在描述中链接到它。
-4. 工作组同意赞助 SEP 前，提案保留为草稿拉取请求。草稿 PR 用于公开完善提案，此时提案尚未进入 SEP 流程，SEP 文件中的 `Status` 字段保持空白，并添加 `wg-support-needed` 标签。
-5. 工作组同意[赞助](#sponsors) SEP 后，将拉取请求标记为可供审查。`Sponsor` 字段填写代表赞助小组行事的人员；该人员将状态设为 `draft`。非正式审查在 PR 评论中进行。
-6. SEP 准备就绪后，赞助人确认此前的讨论已经进行，且讨论链接已包含在 PR 描述中，然后将状态设为 `in-review`，并把 SEP 列入核心维护者会议议程。作者和赞助人可以进行介绍。
+3. SEP 编号与拉取请求编号一致。请重命名文件（PR #1850 对应 `seps/1850-<slug>.md`），更新头部，并运行 `npm run generate:seps`，否则 `check:seps` CI 任务会失败。将拉取请求改名为 `sep(SEP-1850): <description>`。提交一个后续提交即可，无需 amend 或强制推送。此 SEP 的后续拉取请求仍用 `SEP-1850` 作为范围，并在描述中链接该 SEP。
+4. 在工作组或核心维护者同意支持前，SEP 保持为草稿拉取请求，可公开完善提案。此时尚未进入 SEP 流程，SEP 的 `Status` 头部字段保持未设置，并标有 `wg-support-needed` 标签。
+5. 有组同意[支持](#sponsors) SEP 后，将拉取请求标记为可供审查。`Sponsor` 头部字段记录代表支持方行事的人，由其将状态设为 `draft`。审查在拉取请求评论中进行。
+6. SEP 就绪后，支持人确认拉取请求描述中链接了支持决定与先前讨论，并将状态设为 `in-review`。工作组负责人或担任支持人的核心维护者将其送入 [SEP 审查队列](https://voting.modelcontextprotocol.io/p/seps)。发布负责人在[发布周期的审查窗口](/community/release-cycle#milestones)安排审查，作者和支持人可以介绍提案。
 7. 核心维护者按照[审查与接受](#review-and-acceptance)作出决定。赞助人在 PR 和 SEP 文件头部记录结果：`accepted` 或 `rejected`。
 8. SEP 被接受后，作者在同一个 PR 中添加规范正文、`schema.ts` 变更及重新生成的输出（参阅 [CONTRIBUTING.md](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/CONTRIBUTING.md#schema-changes)）、变更日志条目和所需的文档修改（弃用功能时，需完成[弃用功能](/community/feature-lifecycle#deprecating-a-feature)中列出的四项修改）。参考实现在其所在位置完成，可以是 SDK 分支、fork 或独立仓库（参阅[原型要求](#prototype-requirements)）。对于具有可观察协议行为的标准轨道 SEP，还须合并一致性测试场景和 `sep-NNNN.yaml` 文件（参阅[一致性测试要求](#conformance-test-requirement)）。达到 Final 不要求 SDK 实现。
 9. 赞助人验证这些产物并将状态设为 `final`，随后合并 PR。
@@ -86,7 +91,7 @@ flowchart TD
 | 状态 | 含义 | 设置者 |
 | ------------ | ---------------------------------------------------------------------------------- | ------------------------------------------- |
 | `draft` | 已有赞助人，PR 可供审查，正在评论中进行非正式审查 | 赞助人 |
-| `in-review` | 已列入核心维护者正式审查议程 | 赞助人 |
+| `in-review` | 已进入 SEP 审查队列，或列入核心维护者的正式审查议程 | 支持人 |
 | `accepted` | 已接受，等待规范正文、参考实现和一致性测试完成 | 核心维护者决定后由赞助人设置 |
 | `rejected` | 已被核心维护者拒绝 | 核心维护者决定后由赞助人设置 |
 | `withdrawn` | 作者已撤回提案 | 作者或赞助人 |
@@ -120,12 +125,25 @@ SEP 在获接受前必须提供可运行的原型，可以是官方 SDK 中的�
 <a id="review-and-acceptance" />
 ## 审核与验收
 
-核心维护者每两周召开一次会议，并依据[决策流程](/community/governance#decision-process)审查状态为 `in-review` 的 SEP。审查标准包括：是否有可运行的原型、是否能明显惠及 MCP 生态、是否获得社区支持并形成共识，以及是否符合路线图和设计原则。结果为 `accepted`、`rejected`，或退回 `draft` 并在 PR 中记录具体反馈。
+核心维护者会在[发布周期的审查窗口](/community/release-cycle#milestones)审查状态为 `in-review` 的 SEP，该窗口从发布前 **6 个月**开始，到软冻结之日结束。发布负责人在每次会议前 **2 周**公布议程和提案链接。审查会考虑可运行的原型、对 MCP 生态的益处、社区支持和共识，以及与[路线图](/development/roadmap)和[设计原则](/community/design-principles)的契合度。
+
+发布负责人按与路线图的契合度，以及提案达到审查就绪状态的日期，[排序 SEP 审查队列](/community/release-cycle#review-scheduling)。
+
+介绍提案后，支持人发起为期七个日历日的投票，保留投票记录，并从 SEP 拉取请求链接到记录。须有超过半数核心维护者投赞成票才可接受。投票期为完整七天，且必须在软冻结日之前结束。
+
+支持人在拉取请求及 SEP 审查队列中记录计票结果、决定、理由和后续事项。如果超过半数核心维护者反对，提案会被标为 `rejected`，其当前方案不会继续推进。作者可根据反馈修改并重新提交审查。两个门槛都未达到时，提案回到 `draft` 状态，等待修订或后续审查。
+
+所有现任核心维护者（包括首席维护者）均有投票资格，荣誉维护者没有投票资格。投票记录列出有资格的投票人和所审议的提案版本。弃权和缺席不算赞成票，仅获得与会维护者的多数赞成也不足以通过。
+
+如果提案在投票期间发生实质修改，须返回审查。此前针对旧版本的投票不会沿用。无法在审查窗口关闭前结束的投票将推迟到下一窗口。
+
+首席维护者保留[现有权限](/community/governance#roles)。对治理作出修订的提案还须符合[治理修订流程](/community/governance#amendments)中更严格的要求。
 
 <a id="conformance-test-requirement" />
 ## 一致性测试要求
 
 引入或修改可观察协议行为的标准轨道 SEP，只有在[一致性测试仓库](https://github.com/modelcontextprotocol/conformance)具备以下内容后，才能达到 `final`：
+
 - 一个以 SEP 编号标记、针对该仓库草案规范版本标签的测试场景。
 - 一个 `sep-NNNN.yaml` 可追溯性文件，将 SEP「规范」章节中的每条 MUST、MUST NOT、SHOULD 和 SHOULD NOT 映射到检查 ID 或有记录的豁免项。如果豁免源于测试框架缺口，须提供跟踪议题。
 - 针对 SEP 参考实现通过的测试场景。

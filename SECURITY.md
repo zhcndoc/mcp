@@ -253,7 +253,7 @@ CVE 作为 GHSA 工作流程的一部分通过 GitHub 的 CNA 进行分配。
 如果您是维护者并且您了解到一个被积极利用的漏洞或严重的
 事件，例如发布过程的妥协，通知核心维护者或领导
 维护者立即在 `#security-disclosures` 上
-[MCP 贡献者Discord](https://discord.gg/6CSzBmMkjX)。修复问题时通知他们
+[MCP 贡献者Discord](https://discord.gg/modelcontextprotocol)。修复问题时通知他们
 出现问题，永远不要解决它。
 
 您通知的核心维护者或首席维护者与 Linux 基金会 CRA 管理员联系：

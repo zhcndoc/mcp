@@ -17,10 +17,10 @@ description: "开始构建你自己的客户端，使其能够与所有 MCP 服�
 
 开始之前，请确保你的系统满足以下要求：
 
-- Mac 或 Windows 计算机
-- 已安装最新版本的 Python
+- macOS、Windows 或 Linux 计算机
+- 已安装 Python 3.11 或更高版本
 - 已安装最新版本的 `uv`
-- 必须使用 Python MCP SDK 2.0.0 或更高版本
+- 必须使用 2.4.0 或更高版本的 [Python MCP SDK](https://github.com/modelcontextprotocol/python-sdk)（参阅 [SDK 文档](https://py.sdk.modelcontextprotocol.io/)）
 
 <a id="setting-up-your-environment" />
 ## 设置环境
@@ -43,9 +43,6 @@ source .venv/bin/activate
 # Install required packages
 uv add mcp anthropic python-dotenv
 
-# Remove boilerplate files
-rm main.py
-
 # Create our main file
 touch client.py
 ```
@@ -64,9 +61,6 @@ uv venv
 # Install required packages
 uv add mcp anthropic python-dotenv
 
-# Remove boilerplate files
-del main.py
-
 # Create our main file
 new-item client.py
 ```
@@ -76,7 +70,7 @@ new-item client.py
 <a id="setting-up-your-api-key" />
 ## 设置 API 密钥
 
-你需要从 [Anthropic Console](https://console.anthropic.com/settings/keys) 获取 Anthropic API 密钥。
+你需要从 [Claude Console](https://platform.claude.com/keys/api-keys) 获取 Anthropic API 密钥。
 
 创建一个 `.env` 文件来存储它：
 
@@ -102,54 +96,140 @@ echo ".env" >> .gitignore
 <a id="imports-and-setup" />
 ### 导入和设置
 
-首先，设置导入项以及文件其余部分共享的内容：
+首先在 `client.py` 中设置导入和常量：
 
 ```python
 import asyncio
+import json
+import os
+import signal
 import sys
-
-from mcp import Client, StdioServerParameters
-from mcp.client.stdio import stdio_client
-from mcp_types import TextContent
+from contextlib import AsyncExitStack
 
 from anthropic import Anthropic
 from dotenv import load_dotenv
+from mcp import Client, MCPError, StdioServerParameters
+from mcp_types import CallToolResult, EmbeddedResource, ImageContent, Implementation, TextContent, TextResourceContents
 
 load_dotenv()  # load environment variables from .env
 
-MODEL = "claude-opus-5"
+ANTHROPIC_MODEL = "claude-haiku-5-5"
 # The model thinks adaptively unless told otherwise, and max_tokens caps thinking
 # plus the reply, so leave room for both.
 MAX_TOKENS = 10000
 MAX_TOOL_TURNS = 10
-anthropic = Anthropic()
+SYSTEM_PROMPT = "You are a helpful assistant. Use the available tools when they help answer the question."
+# Image types the Messages API accepts.
+SUPPORTED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
 ```
 
-`Client` 是你的程序与服务器通信时使用的唯一对象。列出工具、调用工具、读取资源：这些操作都对应于它的一个方法。
+`mcp_types` 包含协议的类型，会随 `mcp` 一起安装。
+
+<a id="basic-client-structure" />
+### 基本客户端结构
+
+接着创建用于保存连接和对话的类：
+
+```python
+class MCPClient:
+    def __init__(self):
+        # Initialize session and client objects
+        self.client: Client | None = None
+        self.exit_stack = AsyncExitStack()
+        self._anthropic: Anthropic | None = None
+        self.tools: list[dict] = []
+        self.messages: list[dict] = []
+
+    @property
+    def anthropic(self) -> Anthropic:
+        """Lazy-initialize Anthropic client when needed"""
+        if self._anthropic is None:
+            self._anthropic = Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
+        return self._anthropic
+```
+
+`Client` 是程序与服务器通信时使用的唯一对象。列出和调用工具都是该对象的方法。`messages` 保存对话，因此 Claude 可以回答后续问题。
+
+以下各节中的方法属于 `MCPClient` 类，添加时请缩进一级。
 
 <a id="server-connection-management" />
 ### 服务器连接管理
 
-接下来，我们确定针对给定服务器脚本需要启动哪个进程：
+接下来添加连接到服务器的方法：
 
 ```python
-def server_params(server_script_path: str) -> StdioServerParameters:
-    """Describe the subprocess that runs an MCP server
+async def connect_to_server(self, server_command: list[str]):
+    """Connect to an MCP server
 
     Args:
-        server_script_path: Path to the server script (.py or .js)
+        server_command: The command that starts the server, and its arguments
     """
-    if server_script_path.endswith(".py"):
-        command = "python"
-    elif server_script_path.endswith(".js"):
-        command = "node"
-    else:
-        raise ValueError("Server script must be a .py or .js file")
+    server_params = StdioServerParameters(command=server_command[0], args=server_command[1:])
 
-    return StdioServerParameters(command=command, args=[server_script_path])
+    # Client launches the command itself when given StdioServerParameters.
+    # "auto", the SDK's default, probes server/discover, falling back to the
+    # 2025-11-25 handshake.
+    self.client = await self.exit_stack.enter_async_context(
+        Client(
+            server_params,
+            mode="auto",
+            client_info=Implementation(name="mcp-client-python", version="1.0.0"),
+        )
+    )
+
+    # The tools are listed once, here; this client doesn't follow later changes.
+    response = await self.client.list_tools()
+    self.tools = [
+        {"name": tool.name, "description": tool.description, "input_schema": tool.input_schema}
+        for tool in response.tools
+    ]
+    print(
+        f"\nConnected over protocol {self.client.protocol_version} with tools:",
+        [tool.name for tool in response.tools],
+    )
 ```
 
-`StdioServerParameters` 是配置，而不是连接。`stdio_client()` 会将其转换为 stdio 传输，而 `Client` 会在进入其 `async with` 代码块时打开该传输。我们将在 `main()` 中完成这两步。
+`StdioServerParameters` 描述启动服务器的命令。收到该参数后，`Client` 将服务器作为子进程启动，通过 stdio 与其通信并协商协议版本。该方法返回后，`AsyncExitStack` 会保持连接打开，直到 `cleanup` 将其关闭。
+
+<a id="converting-tool-results" />
+
+### 转换工具结果
+
+MCP 和 Messages API 使用不同的内容块，因此工具结果必须在发给 Claude 前转换。请将此函数添加到 `MCPClient` 类上方：
+
+```python
+def tool_result_content(result: CallToolResult) -> list[dict]:
+    """Translate an MCP tool result into content for an Anthropic tool_result.
+
+    MCP and Anthropic content blocks differ, so each kind is converted. A kind
+    the model cannot take becomes a placeholder rather than vanishing, so the
+    model knows something was there.
+    """
+    content: list[dict] = []
+    for block in result.content:
+        if isinstance(block, TextContent):
+            content.append({"type": "text", "text": block.text})
+        elif isinstance(block, ImageContent) and block.mime_type in SUPPORTED_IMAGE_TYPES:
+            content.append(
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": block.mime_type, "data": block.data},
+                }
+            )
+        elif isinstance(block, EmbeddedResource) and isinstance(block.resource, TextResourceContents):
+            content.append({"type": "text", "text": block.resource.text})
+        else:
+            content.append({"type": "text", "text": f"[unsupported result type: {block.type}]"})
+
+    content = [block for block in content if block.get("text") != ""]
+    has_text = any(isinstance(block, TextContent) and block.text for block in result.content)
+    if result.structured_content is not None and not has_text:
+        content.append({"type": "text", "text": json.dumps(result.structured_content)})
+
+    return content
+```
+
+文本和受支持的图像会直接传递，文本资源会提取其文本。其他内容（如音频）改用占位符。Messages API 拒绝空文本块，因此会丢弃空文本。如果结果包含结构化内容但没有文本，就以 JSON 形式把结构化内容发给 Claude。
 
 <a id="query-processing-logic" />
 ### 查询处理逻辑
@@ -157,111 +237,136 @@ def server_params(server_script_path: str) -> StdioServerParameters:
 现在，添加处理查询和处理工具调用的核心功能：
 
 ```python
-async def process_query(client: Client, query: str) -> str:
+async def process_query(self, query: str) -> str:
     """Process a query using Claude and available tools"""
-    messages = [
-        {
-            "role": "user",
-            "content": query
-        }
-    ]
-
-    tool_list = await client.list_tools()
-    available_tools = [{
-        "name": tool.name,
-        "description": tool.description,
-        "input_schema": tool.input_schema
-    } for tool in tool_list.tools]
+    history_length = len(self.messages)
+    self.messages.append({"role": "user", "content": query})
 
     final_text = []
 
-    # Initial Claude API call
-    response = anthropic.messages.create(
-        model=MODEL,
-        max_tokens=MAX_TOKENS,
-        messages=messages,
-        tools=available_tools
-    )
-
-    for _ in range(MAX_TOOL_TURNS):
-        # Process response and collect tool calls
-        tool_uses = []
-        for content in response.content:
-            if content.type == 'text':
-                final_text.append(content.text)
-            elif content.type == 'tool_use':
-                tool_uses.append(content)
-
-        if not tool_uses:
-            return "\n".join(final_text)
-
-        tool_results = []
-        for tool_use in tool_uses:
-            # Execute tool call
-            result = await client.call_tool(tool_use.name, tool_use.input)
-            final_text.append(f"[Calling tool {tool_use.name} with args {tool_use.input}]")
-
-            tool_results.append({
-                "type": "tool_result",
-                "tool_use_id": tool_use.id,
-                "content": "\n".join(
-                    block.text
-                    for block in result.content
-                    if isinstance(block, TextContent)
-                ),
-                "is_error": result.is_error
-            })
-
-        # Replay the assistant turn as returned, then answer all of its
-        # tool calls in a single user message
-        messages.append({"role": "assistant", "content": response.content})
-        messages.append({"role": "user", "content": tool_results})
-
-        # Get next response from Claude
-        response = anthropic.messages.create(
-            model=MODEL,
+    for turn in range(MAX_TOOL_TURNS + 1):
+        response = self.anthropic.messages.create(
+            model=ANTHROPIC_MODEL,
             max_tokens=MAX_TOKENS,
-            messages=messages,
-            tools=available_tools
+            system=SYSTEM_PROMPT,
+            messages=self.messages,
+            tools=self.tools,
         )
 
-    # The turn cap was hit. Keep the last response's text. If it asked for
-    # more tools, say they were not run.
-    final_text.extend(content.text for content in response.content if content.type == 'text')
-    if any(content.type == 'tool_use' for content in response.content):
-        final_text.append(f"[Stopped after {MAX_TOOL_TURNS} tool-use turns]")
+        if response.stop_reason == "refusal":
+            # Drop the refused query so a follow-up doesn't send it again.
+            del self.messages[history_length:]
+            final_text.append("[The model declined to answer; the query is not kept in history]")
+            break
+
+        final_text.extend(content.text for content in response.content if content.type == "text")
+
+        if response.stop_reason == "max_tokens":
+            final_text.append("[Reply cut off at the max_tokens limit]")
+            break
+        if response.stop_reason != "tool_use":
+            # The API rejects an empty assistant message, so an empty reply isn't kept.
+            if response.content:
+                self.messages.append({"role": "assistant", "content": response.content})
+            break
+        if turn == MAX_TOOL_TURNS:
+            final_text.append(f"[Stopped after {MAX_TOOL_TURNS} tool-use turns]")
+            break
+
+        tool_results = []
+        for tool_use in (content for content in response.content if content.type == "tool_use"):
+            final_text.append(f"[Calling tool {tool_use.name} with args {tool_use.input}]")
+            try:
+                # call_tool validates the result against the declared schema.
+                result = await self.client.call_tool(tool_use.name, tool_use.input)
+            except MCPError as error:
+                # A rejected call is the model's mistake to correct, so it goes
+                # back as a failed tool_result rather than ending the query.
+                # Every tool_use still needs a matching result.
+                final_text.append(f"[{tool_use.name} failed: {error}]")
+                tool_results.append(
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": tool_use.id,
+                        "content": f"Tool call {tool_use.name} failed: {error}",
+                        "is_error": True,
+                    }
+                )
+                continue
+
+            # structured_content is data the application can use directly.
+            if isinstance(result.structured_content, list):
+                final_text.append(f"[{tool_use.name} returned {len(result.structured_content)} items]")
+
+            tool_results.append(
+                {
+                    "type": "tool_result",
+                    "tool_use_id": tool_use.id,
+                    "content": tool_result_content(result),
+                    "is_error": bool(result.is_error),
+                }
+            )
+
+        self.messages.append({"role": "assistant", "content": response.content})
+        self.messages.append({"role": "user", "content": tool_results})
+
     return "\n".join(final_text)
 ```
 
-`call_tool` 返回一个 `CallToolResult`。它的 `content` 是一个代码块列表，因此我们需要先将其缩小到 `TextContent`，然后再读取 `.text`。工具发生异常时不会在此处抛出异常：它会返回设置了 `is_error` 的结果，传递该标志后，Claude 就能读取消息并尝试其他操作。
+此方法向 Claude 发送对话，只要 Claude 继续请求工具调用，就会循环执行。每一轮都会原样重放 Claude 返回的助手消息，包括思考块，并在同一条用户消息中响应其中所有 `tool_use` 块。两者不对应时，Messages API 会拒绝该对话。
 
-每个回合都会完全按照克劳德返回的方式重播辅助消息，包括思考块，并在一条用户消息中回答该回合的每个 `tool_use` 块。消息 API 会拒绝两者不相符的对话。 `tools` 会进行每次调用，以便 Claude 可以继续调用工具，并且循环会一直运行，直到 Claude 没有回答或达到 `MAX_TOOL_TURNS` 为止，此时客户端报告它已停止。
+`stop_reason` 表示 Claude 停止的原因，客户端对各情况分别处理：
+
+- `tool_use`：Claude 想调用工具。客户端执行工具并继续循环，最多 `MAX_TOOL_TURNS` 轮。
+- `max_tokens`：回复被截断。客户端显示已有的部分，告知用户回复不完整，并且不将该回复保存在对话中。
+- `refusal`：Claude 拒绝回答。客户端会告知用户，并从对话中移除这次查询。
+- 其他值（通常为 `end_turn`）：客户端将回复视为完整回复。
+
+无此检查时，拒绝回答或截断的回复可能看起来像空回答。
+
+工具调用有两种失败方式。如果工具本身执行失败，`call_tool` 会返回设置了 `is_error` 的结果。如果调用未能执行（例如服务器拒绝或连接已关闭），`call_tool` 会抛出 `MCPError`。客户端将两种情况都作为失败的工具结果发给 Claude，便于它修正并重试。若结果不符合工具的输出模式，`call_tool` 会抛出另一种错误，结束查询并将错误显示给用户。
 
 <a id="interactive-chat-interface" />
 ### 互动聊天界面
 
-现在添加聊天循环：
+现在添加聊天循环和清理功能：
 
 ```python
-async def chat_loop(client: Client) -> None:
+async def chat_loop(self):
     """Run an interactive chat loop"""
     print("\nMCP Client Started!")
-    print("Type your queries or 'quit' to exit.")
+    print("Type your queries, 'clear' to forget the conversation, or 'quit' to exit.")
 
     while True:
+        # input() blocks, so keep it off the event loop.
         try:
             query = (await asyncio.to_thread(input, "\nQuery: ")).strip()
         except EOFError:
             break
 
-        if query.lower() == 'quit':
+        if query.lower() == "quit":
             break
+        if not query:
+            continue
+        if query.lower() == "clear":
+            self.messages.clear()
+            print("\nConversation cleared.")
+            continue
 
+        history_length = len(self.messages)
         try:
-            response = await process_query(client, query)
+            response = await self.process_query(query)
             print("\n" + response)
         except Exception as e:
-            print(f"\nError: {e}")
+            # Drop the failed query so a follow-up doesn't send it again.
+            del self.messages[history_length:]
+            print(f"\nError: {str(e)}")
+```
+
+```python
+async def cleanup(self):
+    """Clean up resources"""
+    await self.exit_stack.aclose()
 ```
 
 `input()` 会阻塞，因此它会在工作线程上运行。这样可以让事件循环在你输入时继续处理连接。
@@ -269,27 +374,37 @@ async def chat_loop(client: Client) -> None:
 <a id="main-entry-point" />
 ### 主入口
 
-最后，添加主执行逻辑：
+最后，在类外添加主执行逻辑：
 
 ```python
-async def main() -> None:
+async def main():
     if len(sys.argv) < 2:
-        print("Usage: python client.py <path_to_server_script>")
+        print("Usage: uv run client.py <server_command> [args...]", file=sys.stderr)
         sys.exit(1)
 
-    async with Client(stdio_client(server_params(sys.argv[1]))) as client:
-        tool_list = await client.list_tools()
-        tool_names = [tool.name for tool in tool_list.tools]
-        print("\nConnected to server with tools:", tool_names)
+    client = MCPClient()
+    try:
+        await client.connect_to_server(sys.argv[1:])
 
-        await chat_loop(client)
+        # Check if we have a valid API key to continue
+        api_key = os.getenv("ANTHROPIC_API_KEY")
+        if not api_key:
+            print("\nNo ANTHROPIC_API_KEY found. To query these tools with Claude, set your API key:")
+            print("  export ANTHROPIC_API_KEY=your-api-key-here")
+            return
+
+        await client.chat_loop()
+    finally:
+        await client.cleanup()
 
 
 if __name__ == "__main__":
+    # Ctrl-C exits at once; otherwise Python waits for the thread blocked in input().
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
     asyncio.run(main())
 ```
 
-这个 `async with` 包含了完整的连接生命周期。进入它会启动服务器并与服务器协商协议版本；离开它会断开连接并关闭子进程。无需手动关闭任何内容。
+即使没有 API 密钥，客户端仍会连接并列出服务器的工具，以便先检查连接。
 
 你可以在[此处](https://github.com/modelcontextprotocol/quickstart-resources/blob/main/mcp-client-python/client.py)找到完整的 `client.py` 文件。
 
@@ -299,41 +414,38 @@ if __name__ == "__main__":
 <a id="1-client-initialization" />
 ### 1. 客户端初始化
 
-- 单个 `Client` 负责维护连接，而 `async with` 包含其完整生命周期
-- 无需调用连接/关闭方法，也无需在之后进行清理
-- 配置 Anthropic 客户端以进行 Claude 交互
+- `MCPClient` 类保存连接、工具列表及对话
+- Anthropic 客户端仅在首次需要时创建，因此没有 API 密钥也可建立 MCP 连接
 
 <a id="2-server-connection" />
 ### 2. 服务器连接
 
-- 同时支持 Python 和 Node.js 服务器
-- 验证服务器脚本类型
-- 将服务器作为子进程启动，并通过 stdio 与其通信
+- 接受任意用于启动 stdio 服务器的命令及其参数
+- 将服务器作为子进程启动
+- 使用双方都支持的最新协议版本，并对旧服务器回退到 `2025-11-25` 握手
 - 连接打开后列出可用工具
 
 <a id="3-query-processing" />
 ### 3. 查询处理
 
-- 维护对话上下文
-- 处理克劳德的响应和工具调用
+- 保留对话，以便继续追问
 - 运行一轮中的每个工具调用，然后在一条消息中回答它们
 - 克劳德要求工具时不断循环，最多为 `MAX_TOOL_TURNS`
-- 将结果组合成一致的响应
+- 检查 `stop_reason`，并报告被截断或拒绝的回复
 
 <a id="4-interactive-interface" />
 ### 4. 交互式界面
 
 - 提供简单的命令行界面
-- 处理用户输入并显示响应
-- 包含基本的错误处理
-- 支持正常退出
+- `clear` 开始新对话，`quit` 退出程序
+- 查询失败时会报告错误，但不会结束会话
 
 <a id="5-resource-management" />
 ### 5. 资源管理
 
-- 离开 `async with` 代码块会断开连接并关闭服务器子进程
-- 查询失败时会报告错误，但不会结束会话
-- 输入 `quit` 或关闭标准输入后会正常退出
+- `cleanup` 关闭连接并停止服务器子进程
+- `main` 在 `finally` 块中调用它，因此发生错误后也会运行
+- Ctrl-C 立即停止客户端
 
 <a id="common-customization-points" />
 ## 常见自定义点
@@ -343,6 +455,7 @@ if __name__ == "__main__":
    - 调整 `MAX_TOOL_TURNS` 以允许每个查询更多或更少轮次的工具调用
    - 为工具调用添加自定义错误处理
    - 实施特定于工具的响应格式
+
 2. **响应处理**
    - 自定义工具结果的格式化方式
    - 添加响应过滤或转换
@@ -356,22 +469,21 @@ if __name__ == "__main__":
 <a id="running-the-client" />
 ## 运行客户端
 
-要让客户端与任意 MCP 服务器一起运行：
+运行客户端时，传入启动服务器的命令：
 
 ```bash
-uv run client.py path/to/server.py # python server
-uv run client.py path/to/build/index.js # node server
+uv run client.py uv --directory /path/to/server run server.py # Python server
+uv run client.py node /path/to/build/index.js # Node.js server
 ```
 
 <Note>
 
-如果你正在继续完成[服务器快速入门中的天气教程](https://github.com/modelcontextprotocol/quickstart-resources/tree/main/weather-server-python)，你的命令可能类似于：`python client.py .../quickstart-resources/weather-server-python/weather.py`
+如果你在接着完成[服务器快速入门中的天气教程](https://github.com/modelcontextprotocol/quickstart-resources/tree/main/weather-server-python)，可以用类似的命令：`uv run client.py uv --directory .../quickstart-resources/weather-server-python run weather.py`
 
 </Note>
-
 客户端将：
 
-1. 连接到指定的服务器
+1. 启动服务器并连接
 2. 列出可用工具
 3. 启动交互式聊天会话，你可以在其中：
    - 输入查询
@@ -389,8 +501,8 @@ uv run client.py path/to/build/index.js # node server
 
 提交查询时：
 
-1.客户端从服务器获取可用工具列表
-2. 您的查询以及工具说明将发送给 Claude
+1. 客户端将你的查询加入对话
+2. 将对话和工具说明一并发给 Claude
 3. Claude 决定使用哪些工具（如果有）
 4. 客户端通过服务器执行任何请求的工具调用
 5. 结果发送回 Claude，重复步骤 3 到 5，同时 Claude 不断索要工具，最多为 `MAX_TOOL_TURNS`
@@ -401,12 +513,14 @@ uv run client.py path/to/build/index.js # node server
 ## 最佳实践
 
 1. **错误处理**
-   - 检查 `result.is_error` 而不是期望一个失败的工具来提高
+   - 检查 `result.is_error`，因为工具失败会返回结果而非抛出异常
+   - 检查 `stop_reason`，避免把截断或拒绝的回复误判为完整回复
    - 保持工具循环上限，以便永远不会解决的查询仍然返回
    - 提供有意义的错误消息
    - 优雅地处理连接问题
+
 2. **资源管理**
-   - 让 `async with` 代码块负责连接
+   - 始终关闭连接，例如在 `finally` 块中关闭
    - 在需要服务器期间保持连接打开
    - 处理服务器断开连接的情况
 
@@ -422,26 +536,26 @@ uv run client.py path/to/build/index.js # node server
 <a id="troubleshooting" />
 ## 故障排除
 
-<a id="server-path-issues" />
-### 服务器路径问题
+<a id="server-command-issues" />
+### 服务器命令问题
 
-- 仔细检查服务器脚本路径是否正确
-- 如果相对路径不起作用，请使用绝对路径
+- 先单独运行服务器命令，确认它能启动
+- 如果相对路径无效，请使用绝对路径
+- 对于使用 `uv` 项目的 Python 服务器，请用 `uv --directory <folder> run <file>`，使其使用自身的依赖运行
 - Windows 用户请确保在路径中使用正斜杠（/）或转义反斜杠（\\）
-- 确认服务器文件具有正确的扩展名（Python 使用 .py，Node.js 使用 .js）
 
-正确的路径用法示例：
+正确的用法示例：
 
 ```bash
 # Relative path
-uv run client.py ./server/weather.py
+uv run client.py uv --directory ./weather run weather.py
 
 # Absolute path
-uv run client.py /Users/username/projects/mcp-server/weather.py
+uv run client.py uv --directory /Users/username/projects/weather run weather.py
 
 # Windows path (either format works)
-uv run client.py C:/projects/mcp-server/weather.py
-uv run client.py C:\\projects\\mcp-server\\weather.py
+uv run client.py uv --directory C:/projects/weather run weather.py
+uv run client.py uv --directory C:\\projects\\weather run weather.py
 ```
 
 <a id="response-timing" />
@@ -460,8 +574,8 @@ uv run client.py C:\\projects\\mcp-server\\weather.py
 
 如果看到：
 
-- `FileNotFoundError`：检查服务器路径
-- `Connection refused`：确保服务器正在运行且路径正确
+- `FileNotFoundError`：请确认命令（`uv`、`node`）可用
+- `Connection closed`：请检查服务器路径，再直接运行服务器命令，确认它能启动
 - `Tool execution failed`：确认已设置工具所需的环境变量
 - `Timeout error`：考虑在 `Client` 上提高 `read_timeout_seconds`
 
@@ -476,7 +590,7 @@ uv run client.py C:\\projects\\mcp-server\\weather.py
 
 开始之前，请确保你的系统满足以下要求：
 
-- Mac 或 Windows 计算机
+- macOS、Windows 或 Linux 计算机
 - 已安装 Node.js 20 或更高版本
 - 已安装最新版本的 `npm`
 - Anthropic API 密钥（Claude）
@@ -532,7 +646,7 @@ new-item index.ts
 {
   "type": "module",
   "scripts": {
-    "build": "tsc && chmod 755 build/index.js"
+    "build": "tsc && node -e \"require('fs').chmodSync('build/index.js', '755')\""
   }
 }
 ```
@@ -561,7 +675,7 @@ new-item index.ts
 <a id="setting-up-your-api-key-1" />
 ## 设置 API 密钥
 
-你需要从 [Anthropic Console](https://console.anthropic.com/settings/keys) 获取 Anthropic API 密钥。
+你需要从 [Claude Console](https://platform.claude.com/keys/api-keys) 获取 Anthropic API 密钥。
 
 创建一个 `.env` 文件来存储它：
 
@@ -610,7 +724,7 @@ if (!ANTHROPIC_API_KEY) {
   throw new Error("ANTHROPIC_API_KEY is not set");
 }
 
-const MODEL = "claude-opus-5";
+const MODEL = "claude-haiku-5-5";
 // The model thinks adaptively unless told otherwise, and max_tokens caps
 // thinking plus the reply, so leave room for both.
 const MAX_TOKENS = 10000;
@@ -834,7 +948,7 @@ async cleanup() {
 ```typescript
 async function main() {
   if (process.argv.length < 3) {
-    console.log("Usage: node index.ts <path_to_server_script>");
+    console.log("Usage: node build/index.js <path_to_server_script>");
     return;
   }
   const mcpClient = new MCPClient();
@@ -904,6 +1018,7 @@ node build/index.js path/to/build/index.js # node server
    - 检查 `result.isError` 而不是期望抛出失败的工具
    - 提供有意义的错误消息
    - 优雅地处理连接问题
+
 2. **安全性**
    - 将 API 密钥安全地存储在 `.env` 中
    - 验证服务器响应
@@ -951,7 +1066,7 @@ node build/index.js C:\\projects\\mcp-server\\build\\index.js
 如果看到：
 
 - `Error: Cannot find module`：检查构建文件夹，并确保 TypeScript 编译成功
-- `Connection refused`：确保服务器正在运行且路径正确
+- `Connection closed`：请检查服务器路径，再直接运行服务器命令，确认它能启动
 - `Tool execution failed`：确认已设置工具所需的环境变量
 - `ANTHROPIC_API_KEY is not set`：检查 `.env` 文件和环境变量
 - `TypeError`：确保工具参数使用了正确的类型
@@ -959,23 +1074,23 @@ node build/index.js C:\\projects\\mcp-server\\build\\index.js
 
 </Tab>
 
-<Tab title="爪哇">
+<Tab title="Java">
 
 <Note>
 
 该客户端使用 MCP 协议版本 2025-11-25，由最新稳定版本的 Java SDK 支持。它连接到接受该版本的服务器，但不连接到仅接受 2026-07-28 的服务器。请参阅[向后兼容性](/specification/draft/basic/versioning#backward-compatibility-with-initialization-based-versions)。
+
 </Note>
 
 <Note>
 
-这是一个基于 Spring AI MCP 自动配置和启动启动器的快速入门演示。
-
 要了解如何手动创建同步和异步 MCP 客户端，请参阅 [Java SDK 客户端](https://java.sdk.modelcontextprotocol.io/) 文档。
+
 </Note>
 
-此示例演示如何构建一个交互式聊天机器人，将 Spring AI 的模型上下文协议（MCP）与 [Brave Search MCP Server](https://github.com/modelcontextprotocol/servers-archived/tree/main/src/brave-search) 相结合。该应用程序创建了一个由 Anthropic 的 Claude AI 模型驱动的对话界面，可以通过 Brave Search 执行互联网搜索，从而使用实时 Web 数据进行自然语言交互。
-
 [你可以在此处找到本教程的完整代码。](https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/web-search/brave-chatbot)
+
+此示例演示如何构建一个交互式聊天机器人，将 Spring AI 的模型上下文协议（MCP）与 [Brave Search MCP Server](https://github.com/modelcontextprotocol/servers-archived/tree/main/src/brave-search) 相结合。该应用程序创建了一个由 Anthropic 的 Claude AI 模型驱动的对话界面，可以通过 Brave Search 执行互联网搜索，从而使用实时 Web 数据进行自然语言交互。
 
 <a id="system-requirements-2" />
 ## 系统要求
@@ -984,20 +1099,14 @@ node build/index.js C:\\projects\\mcp-server\\build\\index.js
 
 - Java 17 或更高版本
 - Maven 3.6+
-- npx 包管理器
+- npm
 - Anthropic API 密钥（Claude）
 - Brave Search API 密钥
 
 <a id="setting-up-your-environment-2" />
 ## 设置环境
 
-1. 安装 npx（Node Package eXecute）：
-   首先，确保安装了 [npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm)，
-   然后运行：
-
-   ```bash
-   npm install -g npx
-   ```
+1. 安装 [npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm)，其中包含 `npx`。
 
 2. 克隆代码仓库：
 
@@ -1073,9 +1182,6 @@ spring:
 
 这将激活 `spring-ai-starter-mcp-client` 以根据提供的服务器配置创建一个或多个 `McpClient`。
 
-`spring.ai.mcp.client.toolcallback.enabled=true` 属性启用工具回调机制，自动将所有 MCP 工具注册为 spring ai 工具。
-
-默认情况下它是启用的。
 3. MCP 服务器配置（`mcp-servers-config.json`）：
 
 ```json
@@ -1083,7 +1189,7 @@ spring:
   "mcpServers": {
     "brave-search": {
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-brave-search"],
+      "args": ["-y", "@modelcontextprotocol/server-brave-search@0.6.2"],
       "env": {
         "BRAVE_API_KEY": "<PUT YOUR BRAVE API KEY>"
       }
@@ -1169,6 +1275,7 @@ spring.ai.mcp.client.streamable-http.connections.server1.url=http://localhost:80
 <Note>
 
 该客户端使用 MCP 协议版本 2025-11-25，由 Kotlin SDK 的最新稳定版本支持。它连接到接受该版本的服务器，但不连接到仅接受 2026-07-28 的服务器。请参阅[向后兼容性](/specification/draft/basic/versioning#backward-compatibility-with-initialization-based-versions)。
+
 </Note>
 
 [您可以在此处找到本教程的完整代码。](https://github.com/modelcontextprotocol/kotlin-sdk/tree/main/samples/kotlin-mcp-client)
@@ -1178,7 +1285,7 @@ spring.ai.mcp.client.streamable-http.connections.server1.url=http://localhost:80
 
 开始之前，请确保你的系统满足以下要求：
 
-- JDK 11 或更高版本
+- JDK 17 或更高版本
 - Anthropic API 密钥（Claude）
 
 <a id="setting-up-your-environment-3" />
@@ -1236,6 +1343,8 @@ plugins {
     application
 }
 
+version = "0.1.0"
+
 repositories {
     mavenCentral()
 }
@@ -1261,7 +1370,7 @@ dependencies {
 <a id="setting-up-your-api-key-2" />
 ## 设置 API 密钥
 
-你需要从 [Anthropic Console](https://console.anthropic.com/settings/keys) 获取 Anthropic API 密钥。
+你需要从 [Claude Console](https://platform.claude.com/keys/api-keys) 获取 Anthropic API 密钥。
 
 设置 API 密钥：
 
@@ -1284,7 +1393,7 @@ export ANTHROPIC_API_KEY='your-anthropic-api-key-here'
 首先，创建基本客户端类：
 
 ```kotlin
-private const val MODEL = "claude-opus-5"
+private const val MODEL = "claude-haiku-5-5"
 // The model thinks adaptively unless told otherwise, and max_tokens caps thinking
 // plus the reply, so leave room for both.
 private const val MAX_TOKENS = 10_000L
@@ -1604,6 +1713,7 @@ sequenceDiagram
    - 当可能出现异常时，将外部工具和 API 调用包装在 `try-catch` 块中
    - 提供清晰且有意义的错误消息
    - 优雅地处理网络超时和连接问题
+
 2. **安全性**
    - 将 API 密钥和机密安全地存储在 `local.properties`、环境变量或机密管理器中
    - 验证所有外部响应，避免意外或不安全的数据使用
@@ -1629,21 +1739,21 @@ sequenceDiagram
 
 ```bash
 # Relative path
-java -jar build/libs/client.jar ./server/build/libs/server.jar
+java -jar build/libs/kotlin-mcp-client-0.1.0-all.jar ./server/build/libs/server.jar
 
 # Absolute path
-java -jar build/libs/client.jar /Users/username/projects/mcp-server/build/libs/server.jar
+java -jar build/libs/kotlin-mcp-client-0.1.0-all.jar /Users/username/projects/mcp-server/build/libs/server.jar
 
 # Windows path (either format works)
-java -jar build/libs/client.jar C:/projects/mcp-server/build/libs/server.jar
-java -jar build/libs/client.jar C:\\projects\\mcp-server\\build\\libs\\server.jar
+java -jar build/libs/kotlin-mcp-client-0.1.0-all.jar C:/projects/mcp-server/build/libs/server.jar
+java -jar build/libs/kotlin-mcp-client-0.1.0-all.jar C:\\projects\\mcp-server\\build\\libs\\server.jar
 ```
 
 <a id="build-issues" />
 ### 构建问题
 
 - 使用 `./gradlew build` 或 `./gradlew shadowJar`（而不是 `./gradlew jar`）来创建包含所有依赖项的 shadow JAR
-- 如果遇到 JDK 版本错误，请确保已安装的 JDK 版本与 `build.gradle.kts` 中的 `jvmToolchain` 设置相匹配或更高
+- 如果出现 JDK 版本错误，请确认已安装 JDK 17 或更高版本
 
 <a id="response-timing-2" />
 ### 响应时间
@@ -1661,10 +1771,11 @@ java -jar build/libs/client.jar C:\\projects\\mcp-server\\build\\libs\\server.ja
 
 如果看到：
 
-- `Connection refused`：确保服务器正在运行并且路径正确
+- `Connection closed`：请检查服务器路径，再直接运行服务器命令，确认它能启动
 - `Tool execution failed`：验证工具所需的环境变量是否已设置
 - `[Stopped after 10 tool-use turns]`：当 `MAX_TOOL_TURNS` 耗尽时，克劳德仍在请求工具，因此提高上限或缩小查询范围
 - `ANTHROPIC_API_KEY is not set`：检查您的环境变量
+
 </Tab>
 
 <Tab title="C#">
@@ -1676,7 +1787,7 @@ java -jar build/libs/client.jar C:\\projects\\mcp-server\\build\\libs\\server.ja
 
 开始之前，请确保你的系统满足以下要求：
 
-- .NET 8.0 或更高版本
+- .NET 10.0 或更高版本
 - Anthropic API 密钥（Claude）
 - Windows、Linux 或 macOS
 
@@ -1693,8 +1804,8 @@ cd QuickstartClient
 然后，将所需依赖项添加到项目中：
 
 ```bash
-dotnet add package ModelContextProtocol --prerelease
-dotnet add package Anthropic.SDK
+dotnet add package ModelContextProtocol
+dotnet add package Anthropic
 dotnet add package Microsoft.Extensions.Hosting
 dotnet add package Microsoft.Extensions.AI
 ```
@@ -1702,7 +1813,7 @@ dotnet add package Microsoft.Extensions.AI
 <a id="setting-up-your-api-key-3" />
 ## 设置 API 密钥
 
-你需要从 [Anthropic Console](https://console.anthropic.com/settings/keys) 获取 Anthropic API 密钥。
+你需要从 [Claude Console](https://platform.claude.com/keys/api-keys) 获取 Anthropic API 密钥。
 
 ```bash
 dotnet user-secrets init
@@ -1718,7 +1829,7 @@ dotnet user-secrets set "ANTHROPIC_API_KEY" "<your key here>"
 首先，在 `Program.cs` 文件中设置基本客户端类：
 
 ```csharp
-using Anthropic.SDK;
+using Anthropic;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
@@ -1777,8 +1888,8 @@ static (string command, string[] arguments) GetCommandAndArguments(string[] args
 现在，添加处理查询和处理工具调用的核心功能：
 
 ```csharp
-using var anthropicClient = new AnthropicClient(new APIAuthentication(builder.Configuration["ANTHROPIC_API_KEY"]))
-    .Messages
+using var anthropicClient = new AnthropicClient(new() { ApiKey = builder.Configuration["ANTHROPIC_API_KEY"] })
+    .AsIChatClient("claude-haiku-5-5")
     .AsBuilder()
     .UseFunctionInvocation()
     .Build();
@@ -1786,7 +1897,6 @@ using var anthropicClient = new AnthropicClient(new APIAuthentication(builder.Co
 var options = new ChatOptions
 {
     MaxOutputTokens = 10000,
-    ModelId = "claude-opus-5",
     Tools = [.. tools]
 };
 
@@ -1842,9 +1952,9 @@ static void PromptForInput()
 
 - 使用 [Microsoft.Extensions.AI](https://learn.microsoft.com/dotnet/ai/ai-extensions) 处理聊天客户端
 - 配置 `IChatClient` 使用自动工具（函数）调用
-- 客户端读取用户输入并将其发送到服务器
-- 服务器处理查询并返回响应
-- 将响应显示给用户
+- 客户端读取用户输入，并发给 Claude。
+- Claude 请求调用工具时，客户端会在服务器上调用工具，再将结果发给 Claude。
+- 客户端会将 Claude 的回复显示给用户。
 
 <a id="running-the-client-3" />
 ## 运行客户端
@@ -1869,7 +1979,6 @@ dotnet run -- path/to/server.js # node server
 2. 列出可用工具
 3. 启动交互式聊天会话，你可以在其中：
    - 输入查询
-   - 查看工具执行情况
    - 获取 Claude 的响应
 4. 完成后退出会话
 
@@ -1890,7 +1999,7 @@ dotnet run -- path/to/server.js # node server
 
 开始之前，请确保你的系统满足以下要求：
 
-- Mac 或 Windows 计算机
+- macOS、Windows 或 Linux 计算机
 - 已安装 Ruby 3.2.0 或更高版本（[Anthropic SDK](https://github.com/anthropics/anthropic-sdk-ruby) 要求）
 - Anthropic API 密钥（Claude）
 
@@ -1936,7 +2045,7 @@ new-item client.rb
 <a id="setting-up-your-api-key-4" />
 ## 设置 API 密钥
 
-你需要从 [Anthropic Console](https://console.anthropic.com/settings/keys) 获取 Anthropic API 密钥。
+你需要从 [Claude Console](https://platform.claude.com/keys/api-keys) 获取 Anthropic API 密钥。
 
 创建一个 `.env` 文件来存储它：
 
@@ -1971,7 +2080,7 @@ require "json"
 require "mcp"
 
 class MCPClient
-  ANTHROPIC_MODEL = "claude-opus-5"
+  ANTHROPIC_MODEL = "claude-haiku-5-5"
   # The model thinks adaptively unless told otherwise, and max_tokens caps thinking
   # plus the reply, so leave room for both.
   MAX_TOKENS = 10000
@@ -2282,11 +2391,13 @@ bundle exec ruby client.rb path/to/build/index.js # node server
    - 检查每个工具结果上的 `isError` 并将其转发为 `is_error`，而不是期望失败的工具会引发问题
    - 提供有意义的错误消息
    - 优雅地处理连接问题
+
 2. **资源管理**
    - 完成后务必关闭运输工具
    - 使用 `begin`...`ensure` 进行正确的清理
    - 使用 `MAX_TOOL_TURNS` 限制工具使用轮次，因此一个查询不能无限循环
    - 处理服务器断开连接
+
 3. **安全性**
    - 将 API 密钥安全地存储在 `.env` 中
    - 验证服务器响应
@@ -2337,11 +2448,12 @@ bundle exec ruby client.rb C:\\projects\\mcp-server\\weather.rb
 
 如果看到：
 
-- `Errno::ENOENT`：检查您的服务器路径并确保命令（`ruby`、`python3`、`node`）可用
-- `Connection refused`：确保服务器正在运行并且路径正确
+- `Failed to spawn server process`：请确认命令（`ruby`、`python3`、`node`）可用
+- `Server process has exited` 或 `Failed to write to server process`：请检查服务器路径，再直接运行服务器命令，确认它能启动
 - `Tool execution failed`：验证工具所需的环境变量是否已设置
 - `Anthropic::Errors::AuthenticationError`：检查您的 `.env` 文件是否包含有效的 `ANTHROPIC_API_KEY`
 - `[Stopped after 10 tool-use turns]`：克劳德一直要求工具，所以客户端停在`MAX_TOOL_TURNS`并返回到目前为止收集的文本
+
 </Tab>
 
 <Tab title="铁锈">
@@ -2352,6 +2464,7 @@ bundle exec ruby client.rb C:\\projects\\mcp-server\\weather.rb
 ## 系统要求
 
 开始之前，请确保您的系统满足以下要求：
+
 - [铁锈和货物](https://www.rust-lang.org/tools/install) 1.88 或更高版本
 - Anthropic API 密钥（克劳德）
 - 要连接的 Python、Node.js 或可执行 MCP 服务器
@@ -2397,7 +2510,7 @@ dotenvy = "0.15.7"
 <a id="setting-up-your-api-key-5" />
 ## 设置 API 密钥
 
-你需要从 [Anthropic Console](https://console.anthropic.com/settings/keys) 获取 Anthropic API 密钥。
+你需要从 [Claude Console](https://platform.claude.com/keys/api-keys) 获取 Anthropic API 密钥。
 
 创建一个 `.env` 文件来存储它：
 
@@ -2412,6 +2525,7 @@ echo ".env" >> .gitignore
 ```
 
 当文件存在时，客户端加载 `.env`。在 shell 中导出 `ANTHROPIC_API_KEY` 也可以。
+
 <Warning>
 
 请务必妥善保管你的 `ANTHROPIC_API_KEY`！
@@ -2444,7 +2558,7 @@ use std::time::Duration;
 use tokio::io::{self, AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 
-const MODEL_ANTHROPIC: &str = "claude-opus-5";
+const MODEL_ANTHROPIC: &str = "claude-haiku-5-5";
 /// The model may think before answering, and max_tokens caps thinking
 /// plus the reply, so leave room for both.
 const MAX_TOKENS: u32 = 10000;
@@ -2662,6 +2776,8 @@ impl MCPClient {
 5. 从每个工具的 `outputSchema` 编译验证器
 6. 将工具转换为模型请求中使用的形式
 rmcp 的 `serve` 方法仅执行旧版握手。 `Auto` 模式使当前版本的功能可访问，包括根为数组的 `outputSchema`。
+
+rmcp's `serve` method alone performs only the legacy handshake. The `Auto` mode makes the features of the current revision reachable, including an `outputSchema` whose root is an array.
 
 <a id="query-processing-logic-5" />
 ### 查询处理逻辑
@@ -2993,6 +3109,8 @@ MCP 和消息 API 描述了不同 Rust 类型中具有相同信息的工具。 `
 - `block_type`、`main` 和 `convert_tools` 是两个 `impl` 块外部的函数。
 Rust 不要求这些项目按照特定顺序出现，但方法和自由函数必须位于正确的作用域中。将你的文件与[完整的 `src/main.rs` 示例](https://github.com/modelcontextprotocol/quickstart-resources/blob/main/mcp-client-rust/src/main.rs)进行比较，然后检查其是否可以编译：
 
+Rust does not require these items to appear in a particular order, but methods and free functions must be placed in the correct scope. Compare your file with the [complete `src/main.rs` example](https://github.com/modelcontextprotocol/quickstart-resources/blob/main/mcp-client-rust/src/main.rs), then check that it compiles:
+
 ```bash
 cargo fmt --check
 cargo check
@@ -3032,6 +3150,8 @@ cargo run -- path/to/server-binary
    - 得到克劳德的回复
 连接到天气服务器会打印如下行：
 
+Connecting to the weather server prints a line like:
+
 ```text
 Connected over protocol 2026-07-28 with tools: ["get_alerts", "get_forecast"]
 ```
@@ -3042,6 +3162,7 @@ Connected over protocol 2026-07-28 with tools: ["get_alerts", "get_forecast"]
 ## 它是如何工作的
 
 当用户提交查询时：
+
 1. 客户端将查询和服务器的工具定义发送给Claude
 2. Claude 决定使用哪些工具（如果有）
 3. 客户端通过 MCP 会话执行每个请求的工具，并根据其输出模式验证结构化结果
@@ -3056,14 +3177,17 @@ Connected over protocol 2026-07-28 with tools: ["get_alerts", "get_forecast"]
    - 在流程、MCP 和模型 API 边界处添加错误上下文
    - 将被拒绝的工具调用作为设置为 `is_error` 的 `tool_result` 发送回 Claude，因此每个 `tool_use` 都会得到答案
    - 报告单个查询错误而不终止交互会话
+
 2. **对话历史记录**
    - 喂食助手将方块准确地返回到它们到达的位置，包括思考方块及其签名
    - 在每次请求时传递工具列表，以便克劳德可以继续轮流调用工具
    - 限制每次查询的刀具转动次数
+
 3. **资源管理**
    - 清理期间始终取消 MCP 会话
    - 即使连接或聊天循环操作失败，也确保清理运行
    - 避免在会话处于活动状态时启动第二个服务器
+
 4. **安全**
    - 将API密钥安全地存储在`.env`或环境中
    - 根据声明的输出模式验证结构化工具结果
@@ -3105,6 +3229,7 @@ ANTHROPIC_API_KEY=your-api-key-goes-here
 - `Tool ... declares an output schema but returned no structured content` 或 `Structured content from tool ... does not match its output schema`：服务器的结果不满足自己的 `outputSchema`
 - `Anthropic request failed with ...`：响应正文遵循状态并指出原因，例如密钥无效或积分不足
 - `[Stopped after 10 tool-use turns]`：查询到达`MAX_TOOL_TURNS`。提高需要更多轮数的工作流程的常量
+
 </Tab>
 
 </Tabs>

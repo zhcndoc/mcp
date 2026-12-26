@@ -3,7 +3,7 @@ title: 本地服务器安全
 description: 在自己的机器上安全运行 MCP 服务器的实用默认设置。
 ---
 
-大多数 MCP 安全文档讨论协议威胁模型：OAuth 流程、令牌处理、会话劫持和混淆代理攻击。相关内容请参阅[授权](/docs/draft/tutorials/security/authorization)和[安全最佳实践](/docs/draft/tutorials/security/security_best_practices)。
+大多数 MCP 安全文档都讨论协议层威胁模型，包括 OAuth 流程、令牌处理、状态句柄劫持和混淆代理攻击。详见[授权](/docs/draft/tutorials/security/authorization)和[安全最佳实践](/docs/draft/tutorials/security/security_best_practices)。
 
 本指南讨论另一种威胁模型：**你的机器**。在本地运行 MCP 服务器时，你会从互联网下载代码，并以用户账户的子进程运行它。该进程会继承你的环境变量，可以读取账户能读取的任何内容（SSH 密钥、云凭据、浏览器配置、主目录），也可以向任意位置建立出站网络连接。这些行为不受协议约束，而取决于你如何运行进程。
 
@@ -59,11 +59,13 @@ flowchart LR
 
 缩小爆炸半径最便宜的方式，是不要先制造它。在将服务器作为本地进程安装前，先问它究竟需要机器上的什么。读取工作树、驱动本地工具或访问硬件，是本地运行的理由。包装远程 API 则不是：只与互联网服务通信的服务器在笔记本上运行没有收益，而你却要承担本指南列出的所有额外风险。
 
-- **有远程版本时优先使用远程版本。**通过[可流式 HTTP](/specification/2026-07-28/basic/transports/streamable-http)提供的服务器不会在机器上运行代码，使用协议授权流程，而不是本地配置文件中的令牌，并且只需在一个位置打补丁。此时应适用协议威胁模型，而不是本指南的模型。
+- **有远程版本时优先使用远程版本。**通过[可流式 HTTP](/specification/draft/basic/transports/streamable-http)提供的服务器不会在机器上运行代码，使用协议授权流程，而不是本地配置文件中的令牌，并且只需在一个位置打补丁。此时应适用协议威胁模型，而不是本指南的模型。
 - **将不必要的本地安装视为信号。**第三方服务器没有本地访问需求，却只以 stdio 进程提供时，应询问原因。这可能只是作者选择了最省事的路径，但也正是恶意或过度收集服务器进入机器的方式。
 - **保留真正需要本地运行的例外。**有些能力只能由本地进程提供。对于这些服务器，本指南其余部分全部适用。
 
 **不确定时：**如果服务器不需要你的文件、本地工具或本地网络，请使用远程版本，完全跳过本地安装。
+
+<a id="check-provenance-before-you-install" />
 
 ## 安装前检查来源
 
@@ -197,7 +199,7 @@ flowchart LR
     icon="shield"
     href="/docs/draft/tutorials/security/security_best_practices"
   >
-    协议威胁模型：混淆代理、令牌传递和会话劫持
+    协议层威胁模型：混淆代理、令牌透传和状态句柄劫持
   </Card>
   <Card
     title="授权"

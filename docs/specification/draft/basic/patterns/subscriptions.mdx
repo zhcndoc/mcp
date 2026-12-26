@@ -35,10 +35,10 @@ title: 订阅
 ### 通知过滤器
 
 | 字段                    | 类型        | 描述                                                         |
-| ----------------------- | ----------- | ------------------------------------------------------------ |
+| ----------------------- | ---------- | -------------------------------------------------------------------------------------------------- |
 | `toolsListChanged`      | `boolean`   | 当工具发生变化时接收 `notifications/tools/list_changed`      |
 | `promptsListChanged`    | `boolean`   | 当提示词发生变化时接收 `notifications/prompts/list_changed`  |
-| `resourcesListChanged`  | `boolean`   | 当列表发生变化时接收 `notifications/resources/list_changed`  |
+| `resourcesListChanged` | `boolean` | 当资源或资源模板列表发生变化时接收 `notifications/resources/list_changed` |
 | `resourceSubscriptions` | `string[]`  | 为这些资源 URI 接收 `notifications/resources/updated`        |
 
 所有字段都是可选的。省略某个字段等同于不订阅该通知类型。
@@ -100,6 +100,8 @@ title: 订阅
 - **客户端**取消订阅——关闭 SSE 流（HTTP），或发送引用 `subscriptions/listen` 请求 ID 的 `notifications/cancelled`（stdio）。
 - **服务器**将其拆除（例如，在关闭期间）——它 **应该** 发送成功的 `subscriptions/listen` 响应，以表示正常结束（请参见[优雅关闭](#graceful-closure)），然后关闭流。
 - 底层传输关闭（HTTP 超时、TCP 断开、stdio 进程退出）。
+
+<a id="graceful-closure" />
 
 ### 优雅关闭
 

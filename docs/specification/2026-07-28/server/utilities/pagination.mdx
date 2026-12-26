@@ -13,12 +13,7 @@ internet, but also useful for local integrations to avoid performance issues wit
 data sets.
 
 <Note>
-  For brevity, the request examples on this page omit the `_meta` request
-  metadata (`io.modelcontextprotocol/protocolVersion`,
-  `io.modelcontextprotocol/clientInfo`, and
-  `io.modelcontextprotocol/clientCapabilities`). Every request **MUST** include
-  the required `_meta` fields; see
-  [`_meta`](/specification/2026-07-28/basic/index#meta).
+  为简洁起见，本页请求示例省略了 `_meta` 请求元数据（`io.modelcontextprotocol/protocolVersion`、`io.modelcontextprotocol/clientInfo` 和 `io.modelcontextprotocol/clientCapabilities`）。每个请求仍**必须**包含必需的 `_meta` 字段。参阅 [`_meta`](/specification/2026-07-28/basic/index#_meta)。
 </Note>
 
 ## Pagination Model
@@ -61,7 +56,7 @@ including that cursor:
   "id": "124",
   "method": "resources/list",
   "params": {
-    "cursor": "eyJwYWdlIjogMn0="
+    "cursor": "eyJwYWdlIjogM30="
   }
 }
 ```

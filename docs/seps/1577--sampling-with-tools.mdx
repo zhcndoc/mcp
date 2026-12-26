@@ -46,7 +46,8 @@ description: "使用工具进行采样"
 
 - [MCP 采样](https://docs.google.com/document/d/1KUsloHpsjR4fdXdJuofb9jUuK0XWi88clbRm9sWE510/edit?tab=t.0#heading=h.5diekssgi3pq) (@jerome3o-anthropic)：极其相似的提案：
   - 添加相同的工具语义，
-  - 弃用 `includeContext` （文档解释了为什么它的语义不明确）-（进一步建议显式上下文共享，这超出了本提案的范围）
+  - 弃用 `includeContext` （文档解释了为什么它的语义不明确）
+    -（进一步建议显式上下文共享，这超出了本提案的范围）
 - [允许提示/采样消息包含多个内容块。 #198]（https://github.com/modelcontextprotocol/modelcontextprotocol/pull/198）
   - 在此 PR 中，我们使 `{CreateMessageResult,SamplingMessage}.content` 接受单个内容或内容数组。 `result.content` 更改向后不兼容，但需要支持并行工具调用。 `SamplingMessage.content` 的更改使得编写工具循环变得更加自然（请参阅参考实现中的示例：[toolLoopSampling.ts](https://github.com/modelcontextprotocol/typescript-sdk/blob/d372eff7a764c72619b15a9f31c2756fa402fa14/src/examples/server/toolLoopSampling.ts)）
     在下面的“可能的后续工作”部分中，我们给出了一些超出本 SEP 范围但我们注意使其与本 SEP 保持合理兼容的功能示例。

@@ -7,12 +7,7 @@ title: 工具
 模型上下文协议 (MCP) 允许服务器暴露可由语言模型调用的工具。工具使模型能够与外部系统交互，例如查询数据库、调用 API 或执行计算。每个工具都由一个名称唯一标识，并包含描述其模式的元数据。
 
 <Note>
-  为简洁起见，本页的请求示例省略了 `_meta` 请求
-  元数据（`io.modelcontextprotocol/protocolVersion`，
-  `io.modelcontextprotocol/clientInfo`，和
-  `io.modelcontextprotocol/clientCapabilities`）。每个请求**必须**包括
-  必填的 `_meta` 字段；看到
-  [`_meta`](/specification/draft/basic/index#meta)。
+  为简洁起见，本页请求示例省略了 `_meta` 请求元数据（`io.modelcontextprotocol/protocolVersion`、`io.modelcontextprotocol/clientInfo` 和 `io.modelcontextprotocol/clientCapabilities`）。每个请求仍**必须**包含必需的 `_meta` 字段。参阅 [`_meta`](/specification/draft/basic/index#_meta)。
 </Note>
 
 <a id="user-interaction-model" />
@@ -227,7 +222,12 @@ MCP 中的工具设计为 **模型控制**，这意味着语言模型可以根�
 ```json
 {
   "jsonrpc": "2.0",
-  "method": "notifications/tools/list_changed"
+  "method": "notifications/tools/list_changed",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/subscriptionId": "listen-1"
+    }
+  }
 }
 ```
 
@@ -272,7 +272,7 @@ sequenceDiagram
 
 - `name`: 工具的唯一标识符
 - `title`: 用于显示的可选人类可读工具名称。
-- `description`: 功能的人类可读描述
+- `description`：可选的、便于阅读的功能说明
 - `icons`: 用于用户界面显示的可选图标数组
 - `inputSchema`: 定义预期参数的 JSON Schema
   - 遵循 [JSON Schema 使用指南](/specification/draft/basic#json-schema-usage)
@@ -316,8 +316,6 @@ sequenceDiagram
 #### x-mcp-标头
 
 `x-mcp-header` 扩展属性允许服务器在使用 [Streamable HTTP transport](/specification/draft/basic/transports/streamable-http#custom-headers-from-tool-parameters) 时，将特定工具参数镜像到 HTTP 头中。
-
-这使得网络中介（负载均衡器、代理、WAF）无需解析请求体即可根据参数值路由和处理请求。
 
 `x-mcp-header` 属性直接放置在要镜像的属性的 JSON Schema 内。其值指定结果 `Mcp-Param-{name}` HTTP 头中的名称部分。
 
@@ -461,7 +459,7 @@ sequenceDiagram
 <a id="structured-content" />
 #### 结构化内容
 
-结构化内容以结果的 `structuredContent` 字段中的 JSON 值返回。这可以是任何 JSON 值（对象、数组、字符串、数字、布尔值或 null），前提是它符合工具的 `outputSchema`（如果定义了）。
+**结构化**内容以 JSON 值的形式在结果的 `structuredContent` 字段中返回。可以使用任何 JSON 值（对象、数组、字符串、数字、布尔值或 null）。
 
 为了向后兼容，返回结构化内容的工具 **应当** 还在 TextContent 块中返回序列化的 JSON。
 
@@ -469,14 +467,13 @@ sequenceDiagram
 
 `structuredContent`是服务器产生的结果数据，与LLM无关
 “结构化输出”（架构约束模型生成）。
+
 </Note>
 
 <a id="output-schema" />
 #### 输出模式
 
-工具还可以提供输出模式以验证结构化结果。
-
-如果提供了输出模式：
+工具也可提供输出模式来验证结构化结果。如果提供输出模式，则适用以下规则，除非 `isError` 为 `true`：
 
 - 服务器 **必须** 提供符合此模式的结构化结果。
 - 客户端 **应当** 针对此模式验证结构化结果。
@@ -739,8 +736,6 @@ MCP 在协议层面没有会话，因此服务器不能依赖每个连接的隐�
 
 客户端 **可以** 向语言模型提供协议错误，尽管这些错误不太可能导致成功恢复。  
 
-客户端 **应该** 向语言模型提供工具执行错误以启用自我纠正。
-
 <a id="security-considerations" />
 ## 安全注意事项
 
@@ -754,6 +749,6 @@ MCP 在协议层面没有会话，因此服务器不能依赖每个连接的隐�
    - 对敏感操作请求用户确认
    - 在调用服务器之前向用户显示工具输入，以避免恶意或意外的数据泄露
    - 在将工具结果传递给 LLM 之前进行验证
-   - 在根据 `inputSchema` 和 `outputSchema` 验证工具输入和输出时，遵循 [`$ref` 解析要求](/specification/draft/basic/index#ref-resolution)
+   - 按[`$ref` 解析要求](/specification/draft/basic/index#$ref-resolution)根据 `inputSchema` 和 `outputSchema` 验证工具输入和输出
    - 为工具调用实现超时
    - 记录工具使用情况以供审计

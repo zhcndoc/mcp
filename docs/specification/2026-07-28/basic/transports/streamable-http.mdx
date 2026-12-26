@@ -141,6 +141,8 @@ Streamable HTTP 上，关闭 SSE 响应流本身就是取消信号，并且不�
 [sep-2322]: /seps/2322-MRTR
 [subscriptions-listen]: /specification/2026-07-28/basic/patterns/subscriptions
 
+<a id="message-flow" />
+
 ## 消息流
 
 以下图示展示了单个 MCP 端点上的消息流。
@@ -206,11 +208,15 @@ sequenceDiagram
 
 [cancellation]: /specification/2026-07-28/basic/patterns/cancellation
 
+<a id="request-metadata" />
+
 ## 请求元数据
 
 Streamable HTTP 传输会将选定的 JSON-RPC 正文字段镜像到 HTTP
 头中，以便中间件（负载均衡器、网关、可观测性
 工具）无需解析正文即可路由和检查请求。
+
+<a id="protocol-version-header" />
 
 ### 协议版本头
 
@@ -254,7 +260,9 @@ Streamable HTTP 传输会将选定的 JSON-RPC 正文字段镜像到 HTTP
 
 ```http
 POST /mcp HTTP/1.1
+Host: example.com
 Content-Type: application/json
+Accept: application/json, text/event-stream
 MCP-Protocol-Version: 2026-07-28
 Mcp-Method: tools/call
 Mcp-Name: get_weather
@@ -284,7 +292,9 @@ Mcp-Name: get_weather
 
 ```http
 POST /mcp HTTP/1.1
+Host: example.com
 Content-Type: application/json
+Accept: application/json, text/event-stream
 MCP-Protocol-Version: 2026-07-28
 Mcp-Method: resources/read
 Mcp-Name: file:///projects/myapp/config.json
@@ -307,6 +317,8 @@ Mcp-Name: file:///projects/myapp/config.json
 }
 ```
 
+<a id="custom-headers-from-tool-parameters" />
+
 ### 来自工具参数的自定义头
 
 MCP 服务器 **MAY** 指定特定的工具参数，通过在工具 `inputSchema` 中该参数的 schema 里使用 `x-mcp-header` 扩展属性，将其映射到
@@ -318,6 +330,8 @@ HTTP 头中。有关如何为工具参数添加注解的详细信息，请参见
 指定的参数值映射到 HTTP 头中。
 
 [tool-definitions]: /specification/2026-07-28/server/tools#x-mcp-header
+
+<a id="schema-extension" />
 
 #### Schema 扩展
 
@@ -375,7 +389,9 @@ HTTP 头中。有关如何为工具参数添加注解的详细信息，请参见
 
 ```http
 POST /mcp HTTP/1.1
+Host: example.com
 Content-Type: application/json
+Accept: application/json, text/event-stream
 MCP-Protocol-Version: 2026-07-28
 Mcp-Method: tools/call
 Mcp-Name: execute_sql
@@ -402,6 +418,8 @@ Mcp-Param-Region: us-west1
   }
 }
 ```
+
+<a id="value-encoding" />
 
 #### 值编码
 
@@ -489,7 +507,7 @@ Base64 编码。这些标记区分大小写，且 **MUST** 按所示
 `-32020`（`HeaderMismatch`）拒绝请求。
 
 | 场景                             | 客户端行为                  | 服务器行为                              |
-| -------------------------------- | --------------------------- | --------------------------------------- |
+| ---------------------------------------- | ------------------------------ | ---------------------------------------- |
 | 提供了参数值                   | 客户端 MUST 包含该头        | 服务器 MUST 验证头与请求体一致          |
 | 参数值为 `null`                | 客户端 MUST 省略该头        | 服务器 MUST NOT 期待该头                |
 | 参数不在参数列表中             | 客户端 MUST 省略该头        | 服务器 MUST NOT 期待该头                |
@@ -506,6 +524,8 @@ Base64 编码。这些标记区分大小写，且 **MUST** 按所示
 是区分大小写的。
 
 [rfc9110-names]: https://datatracker.ietf.org/doc/html/rfc9110#name-field-names
+
+<a id="server-validation" />
 
 ### 服务器验证
 
@@ -562,6 +582,14 @@ Base64 编码。这些标记区分大小写，且 **MUST** 按所示
 头部所指示的版本是否要求进行头部—请求体验证。如果版本较旧或头部缺失，中介层**应当**拒绝该请求，而不是信任未经验证的头部值。
 
 </Note>
+
+<Note>
+
+[MRTR][mrtr] 的重试使用与原始请求相同的 `Mcp-Method` 和 `Mcp-Name`。只有请求体中的 `inputResponses` 或 `requestState` 表明它是重试。
+
+</Note>
+
+<a id="backward-compatibility" />
 
 ## 向后兼容性
 

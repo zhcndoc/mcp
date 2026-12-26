@@ -9,7 +9,7 @@ TUI 是 Inspector 的终端界面，提供与 Web 客户端相同的工具、资
 npx @modelcontextprotocol/inspector --tui node build/index.js   # 使用临时 stdio 服务器
 ```
 
-<Frame caption="连接到服务器的 TUI，位于工具标签页，显示某个工具的输入架构。">
+<Frame caption="The TUI connected to a server, on the Tools tab, showing a tool's input schema.">
   <img src="/images/inspector/tui-tools.png" />
 </Frame>
 
@@ -29,27 +29,50 @@ TUI 还接受[共享服务器选择标志](/docs/2026-07-28/tools/inspector/conf
 ## 标签
 
 | 标签             | 按键 | 显示内容                                                                                                                        |
-| ---------------- | --- | ------------------------------------------------------------------------------------------------------------------------------- |
-| **信息**         | `i` | 服务器配置、名称、版本和说明，以及客户端公布的根目录（按 `e` 编辑）。                                                         |
-| **认证**         | `a` | 所选 HTTP 或 SSE 服务器的 OAuth 状态，以及**清除 OAuth 状态**操作（`s`），该操作也会断开活动连接。                              |
+| ----------------- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Info** | `i` | 显示服务器配置（凭据请求头和 URL 查询参数中的令牌已打码）、名称、版本和指引，以及客户端声明的根目录（按 `e` 编辑）。 |
+| **Auth** | `a` | 显示选中的 HTTP 或 SSE 服务器的 OAuth 状态，包括访问令牌解码后的声明。**Clear OAuth State**（`s`）也会断开活动连接，**Use DPoP**（`x`）用于切换 DPoP。 |
 | **资源**         | `r` | 浏览和读取资源。                                                                                                                |
 | **订阅**         | `u` | 订阅和取消订阅资源（适用于支持资源订阅的服务器）。                                                                              |
 | **提示**         | `m` | 列出提示并使用参数渲染它们。                                                                                                    |
 | **Skills**       | `k` | 列出服务器的技能，并验证其摘要和 frontmatter（适用于声明 Skills 扩展的服务器）。                                                |
 | **工具**         | `t` | 查看工具，并使用类似表单的输入执行它们。                                                                                        |
 | **任务**         | `s` | 列出任务、获取其结果、取消任务以及清除已完成任务（适用于支持 Tasks 的服务器）。                                                |
+| **Events** | `e` | 对支持事件扩展的服务器，可列出事件类型，通过轮询或推送订阅，并查看各订阅的状态和事件日志。 |
 | **协议**         | `p` | JSON-RPC 请求/响应/通知历史记录。                                                                                               |
-| **网络**         | `n` | SSE 和[可流式 HTTP](/specification/latest/basic/transports)服务器的 HTTP 流量。                                                  |
+| **Network** | `n` | SSE 与 [Streamable HTTP](/specification/2026-07-28/basic/transports) 服务器的 HTTP 流量。 |
 | **控制台**       | `o` | 已连接 stdio 服务器进程的 `stderr`。                                                                                            |
 
-加速键优先避免冲突，而不是始终取首字母：**协**议使用 `p`，因此提**示**使用 `m`；**控**制台使用 `o`，因为 `c` 是全局连接操作。任**务**使用 `s`（这是它唯一可用的字母），因此订阅使用 `u`，Skills 使用 `k`。
+为了避免冲突，快捷键有时会取标签页名称中间的字母。**P**rotocol 用 `p`，所以 Pro**m**pts 用 `m`；**C**onsole 用 `o`，因为 `c` 是全局的 Connect 动作。Ta**s**ks 仅剩 `s` 可用，所以 Subscriptions 用 `u`、Skills 用 `k`。还有两个局部快捷键：焦点在 Auth 面板时，`s` 清除 OAuth 状态；焦点在 Info 面板时，`e` 编辑根目录。在这些面板中按相应快捷键时不会切换标签页。
 
-认证、网络和控制台只会在对应的传输方式适用时显示；订阅、Skills 和任务只会在已连接的服务器支持它们时显示。
+Auth、Network 和 Console 仅在适用的传输方式下显示。Subscriptions、Skills、Tasks 和 Events 只在已连接的服务器支持时显示。Events 还需要新协议连接（在服务器条目设置 `protocolEra: "modern"`），因为该扩展仅存在于 2026-07-28 及以后的协议。
+
+TUI 会把所有来自服务器的内容（名称、描述、结果、资源和错误消息）所含的终端控制字符转义为可见文本，防止服务器改写终端。
+
+<a id="tools-and-forms" />
+
+## 工具和表单
+
+在工具上按 **Enter**，打开根据输入模式构建的表单。选项数组参数（带 `items.enum` 的 `type: "array"`）支持多选：按 **Enter** 打开，按 **Up** / **Down** 移动，按 **Space** 切换各值，按 **Enter** 保存。编辑时显示 `minItems` 和 `maxItems`，发送请求前会检查这两个限制。
+
+若工具的模式存在可移植性问题，列表会标记它。红色 `!` 表示已发布的客户端拒绝相应结构，黄色 `?` 表示不同客户端的处理不一致。详情面板会列出各项问题和建议修复方式。
+
+<a id="sampling-and-elicitation-requests" />
+
+## 采样与引导获取请求
+
+TUI 声明 `sampling` 和两种引导获取模式（`form` 与 `url`）。在有调用尚未结束时收到服务器请求，会打开全屏对话框，每次处理一个请求：
+
+- **采样**（`sampling/createMessage`）在响应表单上方显示消息、系统提示词及令牌预算。表单可填写文本、模型和停止原因。提交即表示批准。
+- **表单引导获取**使用与工具相同的表单渲染请求的模式，包括多选字段。提交表单即表示接受。
+- **URL 引导获取**显示消息和 URL。按 `o` 在浏览器中打开（仅支持 HTTP 和 HTTPS），按 **Enter** 报告已完成，按 `d` 拒绝，按 **Esc** 取消。
+
+在采样或表单对话框中，按 **Esc** 打开单行提示（按 `r` 拒绝采样请求，按 `d` 拒绝引导获取或按 `c` 取消）。按其他键可返回表单，保留已填写的内容。
 
 ## 导航
 
 | 按键                                                         | 操作                                                                                     |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
 | `Tab` / `Shift+Tab`                                          | 移动焦点：服务器列表 → 标签栏 → 列表 → 详情                                             |
 | `Left` / `Right` 方向键（焦点在标签栏时）或标签字母          | 切换标签页                                                                               |
 | `Up` / `Down` 方向键                                         | 根据焦点所在窗格选择服务器、在列表中移动或滚动详情                                       |
@@ -69,9 +92,11 @@ TUI 还接受[共享服务器选择标志](/docs/2026-07-28/tools/inspector/conf
 1. 选择一个 HTTP 或 SSE 服务器，然后按 **`c`** 进行连接。
 2. 如果服务器需要授权，TUI 会自动启动 OAuth，并在浏览器中打开授权 URL。
 3. 当浏览器重定向到 TUI 的回环监听器时，连接会自动完成，无需再次按 **`c`**。
-4. 使用 **Auth** 选项卡查看生成的 OAuth 状态，或将其清除。
+4. 可在 **Auth** 标签页检查所得 OAuth 状态，或清除它。对于 JWT 访问令牌，显示解码后的声明，包括签发者、受众、主体、作用域，以及相对于当前时间的签发与到期时间，但不验证签名。对于不透明令牌，则显示令牌响应的 `scope` 和 `expires_in`。如果授权服务器声明了撤销端点，清除状态后也会撤销授权。可在服务器条目设置 `oauth.revokeOnClear: false` 以跳过撤销。
 
-TUI 的回调监听器默认为 `http://127.0.0.1:6276/oauth/callback`。端口特意设为固定值：预注册的（静态）OAuth 客户端、[客户端 ID 元数据文档（CIMD）](/specification/latest/basic/authorization/client-registration#client-id-metadata-documents)或企业管理的 IdP 都需要预先知道重定向 URI。注册一次该 URI 后，即可跨会话使用。在浏览器位于另一台机器上的远程主机上，请转发回调端口，使重定向能够到达此监听器；请参阅[回调 URL](/docs/2026-07-28/tools/inspector/authorization#callback-urls)。
+在 Auth 标签页按 **`x`** 可为选中的服务器切换 **Use DPoP**，用 [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) 将其令牌限定到发送者。该开关以条目的 `oauth.dpop` 设置为初始值，在下次连接时生效，且只影响当前会话，不写入目录。
+
+TUI 的回调侦听器默认为 `http://127.0.0.1:6276/oauth/callback`。端口有意使用固定值，因为预先注册的静态 OAuth 客户端、[客户端 ID 元数据文档（CIMD）](/specification/2026-07-28/basic/authorization/client-registration#client-id-metadata-documents)或企业托管 IdP 需要提前知道重定向 URI。注册一次，即可跨会话使用。如果浏览器与远程主机不在同一台机器上，请转发回调端口，让重定向能到达侦听器。参阅[回调 URL](/docs/2026-07-28/tools/inspector/authorization#callback-urls)。
 
 这样做的代价是，同一时间只能有一个 TUI OAuth 流程占用该端口；第二个并发流程会因 `EADDRINUSE` 而失败。要覆盖此设置，请传入 `--callback-url` 或设置 `MCP_OAUTH_CALLBACK_URL`：为每个实例使用不同的固定端口，或者在授权服务器动态注册重定向 URI 时使用 `http://127.0.0.1:0/oauth/callback`，以使用由操作系统分配的临时端口。
 
@@ -84,7 +109,7 @@ TUI 的回调监听器默认为 `http://127.0.0.1:6276/oauth/callback`。端口�
 
 请参阅[授权](/docs/2026-07-28/tools/inspector/authorization)以了解完整信息。
 
-<Frame caption="Auth 选项卡。它显示与 Web 客户端 Connection Info 中相同的 OAuth 字段；在尚未进行任何授权之前，会显示当前还没有 OAuth 信息。">
+<Frame caption="The Auth tab. It shows the same OAuth fields as the web client's Connection Info or, before any authorization has happened, says there is no OAuth information yet.">
   <img src="/images/inspector/tui-auth.png" />
 </Frame>
 

@@ -1,0 +1,175 @@
+---
+title: 发布周期
+description: 面向 SEP 作者与 SDK 维护者的发布里程碑和截止日期。
+---
+
+MCP 规范每六个月发布一次，通常在三月和九月的最后一个星期二。
+
+<a id="schedule" />
+
+## 时间表
+
+每次发布的周期为八个月。下一版本在当前版本发布前 **2 个月**开始规划。[发布负责人](/community/contributor-ladder#release-managers)会在规划启动时在[发布页](https://voting.modelcontextprotocol.io/p/releases)公布每次发布的确切里程碑日期。里程碑之间按日历月计算。
+
+规范版本使用 [`YYYY-MM-DD` 格式](/docs/learn/versioning)的发布日期。
+
+<Frame caption="Eight-month cycles overlap by two months. Releases are six months apart.">
+  <div style={{ width: "100%", overflowX: "auto" }} role="region" aria-label="发布周期时间线" tabIndex={0}
+  >
+    <img
+      className="block dark:hidden"
+      style={{ width: "100%", minWidth: "720px" }}
+      src="/images/release-cycle-timeline-light.svg"
+      alt="March and September release cycles, each with planning, Core Maintainer review, and stabilization. The cycles overlap by two months, and releases are six months apart."
+    />
+    <img
+      className="hidden dark:block"
+      style={{ width: "100%", minWidth: "720px" }}
+      src="/images/release-cycle-timeline-dark.svg"
+      alt="March and September release cycles, each with planning, Core Maintainer review, and stabilization. The cycles overlap by two months, and releases are six months apart."
+    />
+  </div>
+</Frame>
+
+<a id="milestones" />
+
+## 里程碑
+
+| 里程碑 | 距离发布 | 结果 |
+| ---------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 启动规划 | 8 个月 | 核心维护者提出路线图，并向维护者和工作组征求反馈。 |
+| 开放核心维护者审查 | 6 个月 | 公布优先事项，预定的 SEP 审查开始。 |
+| 软冻结 | 2.5 个月 | 审查结束。本次纳入的 SEP 必须达到[最终版](/community/sep-guidelines#workflow)并完成合并。 |
+| 启动下一周期规划 | 2 个月 | 开始规划下一个版本。 |
+| SDK beta | 1.5 个月 | Tier 1 SDK 发布支持冻结后规范的 beta 版本。 |
+| 硬冻结 | 1 个月 | 规范仅接受关键修复。 |
+| 发布 | 0 个月 | 发布规范、发行说明、实现与迁移指南以及 SDK 准备情况摘要。 |
+
+在规划阶段，核心维护者会在[路线图](/development/roadmap)中发布未来六到十二个月的优先事项，以及各工作组和 SDK 的依赖关系。符合路线图的提案会优先审查。纳入路线图并不代表一定会接受，或一定会进入某个版本。
+
+<a id="soft-freeze" />
+
+### 软冻结
+
+在发布前 **2.5 个月**进入软冻结，此次发布的范围随之确定：
+
+- 发布负责人公布冻结范围和延后处理的提案清单。
+- 硬冻结前，只能合并该范围内的错误修复、改进和说明澄清。
+- 新功能和重大重新设计会移至后续周期。
+
+<a id="hard-freeze" />
+
+### 硬冻结
+
+在发布前 **1 个月**进入硬冻结，规范仅可为关键修复而更改：
+
+- 关键修复用于解决严重的安全漏洞，或阻碍发布的正确性及互操作性缺陷。
+- 每项修复都须遵循[关键修复流程](#critical-fixes)。
+- 每项修复须由超过半数[核心维护者](/community/sep-guidelines#review-and-acceptance)在有记录的投票中批准。
+
+<a id="sep-review-and-inclusion" />
+
+## SEP 的审查与纳入
+
+提案支持、提交和定稿均遵循 [SEP 工作流程](/community/sep-guidelines#workflow)。工作组负责人或核心维护者将提案提交至 [SEP 审查队列](https://voting.modelcontextprotocol.io/p/seps)。队列全年接受提交。提交提案并不保证能排上审查或被纳入某次发布。
+
+<a id="sep-review-queue" />
+
+### SEP 审查队列
+
+发布负责人维护 SEP 审查队列。每条记录包含：
+
+- 提案链接
+- 支持提案的组及其代表
+- 提案支持人（如果已指定）
+- 请求的是正式审查还是预审
+- 就绪日期、与路线图的相关性及目标审查周期
+
+正式审查条目链接到[规范仓库](https://github.com/modelcontextprotocol/modelcontextprotocol)中的 SEP 拉取请求。这也包括[扩展轨道](/community/sep-guidelines#sep-types)的 SEP，它们在规范仓库提议。预审条目可链接到任意位置的早期提案，例如工作组或扩展仓库。此时提案无需获得 SEP 编号或支持方的批准。
+
+工作组负责人或核心维护者可在提案完成前请求预审，讨论方向、依赖关系和主要顾虑。预审为作者提供反馈，但不会批准提案或为其预留发布名额。
+
+<a id="review-scheduling" />
+
+### 安排审查
+
+审查窗口期间，正式审查在例行的核心维护者会议中举行。发布负责人按照以下顺序，从 SEP 审查队列安排每次会议议程：
+
+1. 就绪的正式审查提案优先于预审。
+2. 在两类提案中，符合路线图的都优先。
+3. 与路线图的相关性相同时，就绪日期最早的提案优先。
+
+发布负责人在队列中记录打破此顺序的原因。仅因议程已满而延后的提案保留原就绪日期。被退回做实质修改的提案，在重新提交时获得新的就绪日期。
+
+<a id="formal-review" />
+
+### 正式审查
+
+<Frame caption="A formal review takes three weeks, from the published agenda to the end of the vote.">
+  <div style={{ width: "100%", overflowX: "auto" }} role="region" aria-label="SEP 正式审查时间线" tabIndex={0}
+  >
+    <img
+      className="block dark:hidden"
+      style={{ width: "100%", minWidth: "720px" }}
+      src="/images/sep-review-timeline-light.svg"
+      alt="Formal SEP review: the agenda is published 2 weeks before the meeting, reviewers comment on the pull request during the week before the meeting, the proposal is presented at the meeting, and the acceptance vote stays open for 7 calendar days."
+    />
+    <img
+      className="hidden dark:block"
+      style={{ width: "100%", minWidth: "720px" }}
+      src="/images/sep-review-timeline-dark.svg"
+      alt="Formal SEP review: the agenda is published 2 weeks before the meeting, reviewers comment on the pull request during the week before the meeting, the proposal is presented at the meeting, and the acceptance vote stays open for 7 calendar days."
+    />
+  </div>
+</Frame>
+
+1. **会前 2 周**：发布负责人与核心维护者一起选出已就绪的提案，公布议程和提案链接，并邀请各提案的作者及其工作组负责人或提供支持的核心维护者参会。
+2. **会前 1 周**：审查者在这一周内在拉取请求上留言。作者和支持人回复，并确认哪些问题需要在会上讨论。
+3. **会议期间**：作者、工作组负责人或支持提案的核心维护者介绍提案、剩余问题及实现方面的反馈。
+4. **介绍结束后**：支持人开启[接受投票](/community/sep-guidelines#review-and-acceptance)，投票持续 **7 个日历日**。
+
+<a id="inclusion-in-a-release" />
+
+### 纳入发布版本
+
+当支持人核实所需产物（包括规范变更、参考实现及所需的一致性测试）均已就绪时，SEP 会达到[最终版状态](/community/sep-guidelines#workflow)。要纳入一个版本，SEP 必须在软冻结日之前达到最终版并合并拉取请求。
+
+发布日期不会因提案尚未完成而推迟。未赶上软冻结的 SEP 会留待后续版本考虑：
+
+- 已接受的 SEP 保留状态，除非需要大幅重新设计并再次审查。
+- 等待决定的提案保留状态，并返回 SEP 审查队列。
+
+是否纳入后续版本取决于提案的准备情况以及该周期的范围。在当前版本发布之前，面向未来版本的变更留在提案分支或拉取请求中。
+
+冻结适用于开始时尚未合并的任何变更。无论 SEP 已获接受还是仍在投票，都与其他变更一样受冻结限制。
+
+审查窗口适用于所有类型的 SEP。流程类和信息类 SEP 在接受和实施后生效，与规范发布无关。扩展遵循其[发布生命周期](/extensions/overview#extension-lifecycle)。
+
+<a id="sdk-deadlines" />
+
+## SDK 截止日期
+
+SEP 获得接受后，SDK 维护者应立即开始实现。只要还可合并修复，就应向作者和支持人报告规范中的歧义。SEP 达到最终版状态无需先完成 SDK 实现。
+
+[Tier 1 SDK](/community/sdk-tiers) 在发布前 **1.5 个月**发布 beta 版，并在规范发布前发布稳定版。客户端与服务器开发者可用 beta 版在硬冻结前的半个月内报告问题。
+
+截止日期适用于分级政策要求的功能，实验性功能和扩展不受此限。其他级别的 SDK 也建议按同一时间表发布 beta 版。
+
+Beta 发行说明应说明目标规范版本、可用功能、已知缺口和反馈方式。SDK 维护者与发布负责人共同更新公开的准备情况摘要，记录 SDK 版本、一致性结果、缺口、负责人和预计解决日期。
+
+如果未达成 beta 版或稳定版的里程碑，发布负责人应告知核心维护者和 [SDK 工作组](/community/working-groups/sdk)，并在发布指南中记录。SDK 延期不会推迟规范发布，也不会自动改变 SDK 的级别。
+
+<a id="critical-fixes" />
+
+## 关键修复
+
+硬冻结后，主要发布负责人会通过常规拉取请求协调每项关键修复。关键修复无需单独的 SEP、支持人或会议介绍。
+
+1. 主要发布负责人确认变更符合[硬冻结准则](#hard-freeze)。拉取请求须记录缺陷、不能等到下一版本再修复的原因、解决缺陷所需的最小改动，以及对 SDK 和发布产物的影响。
+2. 主要发布负责人发起面向所有有资格的核心维护者的投票，并保留记录。投票可在审查窗口之外进行。主要发布负责人可以缩短七天投票期，但须向所有有资格的核心维护者告知截止时间和原因。
+3. 受影响实现的维护者审查改动，并运行相关回归与一致性检查。如果改动影响可以观察到的协议行为，则更新一致性测试。
+4. 批准并验证后，合并拉取请求。主要发布负责人记录投票、决定及验证结果，通知受影响的 SDK 维护者，并更新准备情况摘要与发行说明。
+
+如果无法在发布前安全地修复缺陷，可从版本中移除受影响的功能及其依赖变更。移除事项遵循相同的流程及投票规则。规范的其余内容按期发布。
+
+涉及安全的敏感细节遵循[安全披露流程](/community/policies#reporting-a-vulnerability)。禁运期间，决策及验证记录保留在受限频道中，待允许披露时再发布。

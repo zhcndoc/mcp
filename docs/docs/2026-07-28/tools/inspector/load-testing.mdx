@@ -1,0 +1,441 @@
+---
+title: 负载测试
+description: 通过网页客户端、CLI 或 mcpdo 并发、重复地调用工具，或按权重混合调用工具、资源和提示词，再查看延迟及错误率摘要
+---
+
+Inspector 可使用自己的一个连接不断向服务器发起调用，让你查看并发或持续流量下服务器的表现，无需在单独脚本中重新配置连接的传输、请求头与 OAuth。运行结束后会提供一份延迟及错误率摘要。
+
+三个客户端共用一套引擎，设置、默认值与摘要字段的含义都相同：
+
+| 客户端 | 如何启动一次运行 |
+| ----------------------------------------------- | ---------------------------------------------------------------------- |
+| [网页](/docs/2026-07-28/tools/inspector/web) | 在 Tools 页面点击该工具的 **Load test** 按钮。 |
+| [CLI](/docs/2026-07-28/tools/inspector/cli) | `--method tools/call --load` 建立连接、执行测试、断开连接。 |
+| [mcpdo](/docs/2026-07-28/tools/inspector/mcpdo) | 在已打开的连接上使用 `tools/call --load`，测试会在守护进程内运行。 |
+
+<a id="in-the-web-client" />
+
+## 在网页客户端中
+
+在 Tools 页面选择工具，再点击 **Execute Tool** 旁的 **Load test**。每次调用发送的都是工具表单当前的参数，请先填写。每次调用时，都会填充值中 `{{seq}}` 等占位符，详见[改变参数](#varying-the-arguments)。
+
+<Frame caption="The Load test button beside Execute Tool. This form's message, load {{seq}}, gives each call a distinct value.">
+  <img src="/images/inspector/load-test-button.png" />
+</Frame>
+
+面板会载入选中的工具或粘贴的[场景](#scenarios)。设置并发量、速率（留空表示尽快执行）、持续时间或请求数以及预热，也可在 **Steps** 中填写用逗号分隔的级别，按并发量或速率运行[阶梯负载](#stepped-and-ramped-load)。然后选择 **Start**。
+
+<Frame caption="The form, set for 10 calls in flight at 40 calls per second for 6 seconds, after a 1-second warm-up.">
+  <img src="/images/inspector/load-test-form.png" />
+</Frame>
+
+运行时会有进度行显示累计调用数和最近的 p50、p99。点击 **Stop** 可以提前结束运行。
+
+<Frame caption="A run in progress.">
+  <img src="/images/inspector/load-test-running.png" />
+</Frame>
+
+运行结束后，会以表格显示摘要，包括计数和速率总览、成功及失败调用各自的延迟百分位值，以及适用时的预热、步骤、阶段和错误消息。所用字段与命令行一致，见[摘要](#the-summary)。
+
+<Frame caption="The summary of that run: every call succeeded, and the target rate of 40 calls per second was met with no dropped slots.">
+  <img src="/images/inspector/load-test-summary.png" />
+</Frame>
+
+<Frame caption="A two-step scenario stepped over concurrency 2, 4 and 8. The get_temp step omits a required argument, so it fails every call, which shows the per-step rows, the per-stage rows and the error tally.">
+  <img src="/images/inspector/load-test-scenario-stages.png" />
+</Frame>
+
+被检查的连接及其传输、OAuth 令牌、请求头和协商的协议时期都在浏览器标签页中，因此从浏览器发起测试。每次调用都会经过浏览器到后端的一跳，页面也会在监控侧栏记录每次调用，所以延迟包含这两部分的开销。关闭侧栏后可测量服务器的表现。
+
+<a id="from-the-command-line" />
+
+## 在命令行中
+
+也可在 CLI 和 mcpdo 运行相同的测试：
+
+```bash
+# 20 calls in flight for 30 seconds
+mcp-inspector --cli <server> --method tools/call --tool-name search \
+  --tool-arg query=mcp --load --load-concurrency 20 --load-duration 30
+
+# exactly 500 calls, started at no more than 50 per second
+mcp-inspector --cli <server> --method tools/call --tool-name search \
+  --tool-arg query=mcp --load --load-requests 500 --load-rate 50
+
+# the first run again, on an open mcpdo connection
+mcpdo @my-server tools/call search query:=mcp --load --load-concurrency 20 --load-duration 30
+```
+
+| 标志 | 含义 |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `--load` | 对工具进行负载测试。需要 `--method tools/call` 和 `--tool-name <name>`（或[场景](#scenarios)）。 |
+| `--load-concurrency <n>` | 可同时进行的调用数上限（默认 `10`）。 |
+| `--load-duration <sec>` | 指定秒数后_停止发起_调用，已经发出的调用仍可以完成。未设置 `10` 时默认为 `--load-requests`。 |
+| `--load-requests <n>` | 发起指定次数的调用后停止。如果还设置了 `--load-duration`，先达到的条件会结束运行。 |
+| `--load-rate <n>` | 所有工作单元合计每秒最多发起的调用数，调用均匀分布（默认不限制）。 |
+| `--load-progress <sec>` | 在 stderr 打印进度行的间隔（默认 `5`）。参阅[观察运行过程](#watching-a-run)。 |
+| `--load-interval <sec>` | 同时以指定长度的时间区间输出运行的时间序列。 |
+| `--load-warmup <sec>` | 以相同并发和速率先运行指定秒数，并将这些调用排除在所有统计之外。 |
+
+其他 `--load-*` 标志用于调整流量或判断结果，各组介绍如下：
+
+| 主题 | 标志 |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| [改变参数](#varying-the-arguments) | `--load-args-file`、`--load-args-random` 以及参数值中的占位符 |
+| [场景](#scenarios) | `--load-scenario` |
+| [阶梯负载和逐级增压](#stepped-and-ramped-load) | `--load-steps`、`--load-ramp`、`--load-step-by`、`--load-step-duration`、`--load-stop-on-breach` |
+| [开环](#open-loop) | `--load-open-loop` |
+| [保存每次调用](#saving-every-call) | `--output`（仅 CLI） |
+| [阈值](#thresholds) | `--load-max-error-rate`、`--load-max-p50`、`--load-max-p95`、`--load-max-p99`、`--load-min-throughput` |
+| [与基线比较](#comparing-against-a-baseline) | `--load-baseline`、`--load-max-regression` |
+| [多会话](#multiple-sessions) | `--load-connections` |
+| [反复建立会话](#session-churn) | `--load-churn`、`--load-churn-calls` |
+| [通知扇出](#notification-fan-out) | `--load-subscribe`、`--load-subscribers`、`--load-subscribe-wait` |
+| [多个负载生成进程](#multiple-generator-processes) | `--load-workers`（仅 CLI） |
+
+每个 `--load-*` 标志都要求 `--load`。在 CLI 中，`--load` 仅可用于 `tools/call` 方法，不能与 `--app-info`、`--output-format`、`--list-stored-auth` 或 `--print-handoff` 配合使用。出现这些错误，或使用不能同时应用的一对 `--load-*` 标志时，退出码为 `1`，错误封装中的 `code` 为 `load_flag_conflict`。
+
+<a id="the-summary" />
+
+## 摘要
+
+[网页客户端](#in-the-web-client)用表格显示摘要。命令行会向 stdout 输出以下三种格式之一：
+
+- **`--format text`，或在 stdout 为终端时省略 `--format`**：输出简短且便于阅读的表格，除非设置 `NO_COLOR`，否则带颜色。mcpdo 输出相同的表格。
+- **`--format json`**：返回包装在 `{ "result": … }` 内的摘要。
+- **stdout 为管道或文件时省略 `--format`**：直接输出格式化的 JSON 摘要，使依赖旧版本的脚本继续运行。可显式传入 `--format json`。
+
+JSON 摘要如下：
+
+```json
+{
+  "tool": "search",
+  "concurrency": 20,
+  "durationMs": 30000,
+  "requests": 41210,
+  "ok": 41187,
+  "toolErrors": 0,
+  "errors": 23,
+  "errorRate": 0.0006,
+  "elapsedMs": 30012.4,
+  "throughput": 1373.12,
+  "okThroughput": 1372.35,
+  "latencyMs": {
+    "min": 2.1,
+    "mean": 14.5,
+    "p50": 12.9,
+    "p90": 22.4,
+    "p95": 30.7,
+    "p99": 61.3,
+    "p999": 140.2,
+    "max": 212.8
+  },
+  "errorLatencyMs": {
+    "min": 30001.2,
+    "mean": 30003.1,
+    "p50": 30002.9,
+    "p90": 30004.1,
+    "p95": 30004.6,
+    "p99": 30004.8,
+    "p999": 30004.8,
+    "max": 30004.8
+  },
+  "errorMessages": [{ "message": "Request timed out", "count": 23 }],
+  "toolErrorMessages": []
+}
+```
+
+- **`toolErrors`** 统计带 `isError: true` 的结果，表示工具运行后自行报告失败。**`errors`** 统计未产生结果的调用，例如协议错误、请求超时或连接中断。`errorRate` 为两者之和除以 `requests`，保留四位小数。
+- **`errorMessages`** 按频次统计抛出的消息，保留最先出现的十种不同消息，其余计入 `(other)`。**`toolErrorMessages`** 对 `isError` 结果做相同统计，仅取每个结果的第一段文本，并截取至 200 个字符。因此，如果某次运行中的每个调用都返回 `rate limited`，摘要也会如实说明。
+- **延迟**由客户端逐次测量，以毫秒计。`latencyMs` 只统计成功的调用，`errorLatencyMs` 只统计失败的调用，避免立刻返回的失败请求使繁忙服务器显得快速。如果某一类没有调用，相应的值为 `null`。`throughput` 统计每秒完成的全部调用，`okThroughput` 只统计成功调用。
+- **百分位值**采用最近秩法，包括 `p50`、`p90`、`p95`、`p99` 和 `p999`（99.9 百分位）。无论运行多久，内存用量都有限。每类延迟的前 10,000 个值会精确保留，所以短期运行的百分位值是精确的。后续值纳入直方图，其百分位值与精确值相差不超过 1%。`min`、`max` 和 `mean` 始终是精确值。
+- **`plannedStarts`、`droppedSlots` 和 `achievedRate`** 仅在使用 `--load-rate` 时出现。每次发起调用按 `1/rate` 的固定时间间隔均匀排布。若所有工作单元都在忙，错过的时隙会丢弃，不会在稍后补发，因此停顿后不会出现突然的流量峰值。如果服务器跟不上目标速率，即使大部分计划负载并未运行，仍可能报告较好的延迟。当发起的调用不到 `plannedStarts` 的 90% 时，会在 stderr 发出警告（`--quiet` 可屏蔽）。可提高 `--load-concurrency`、降低速率，或改用[开环](#open-loop)。每秒数百次及更高的速率只能近似实现。
+- **`stoppedEarly`** 在提前结束运行时出现，并提供 `reason` 与 `detail`。参阅[运行失败或停止时](#when-a-run-fails-or-stops)。
+- **其他区块**只在启用对应模式时出现：场景报告 `steps`，阶梯运行报告 `stages`，相应标志会加入 `intervals` 和 `warmup`，还有 `openLoop`、`connections`、`churn`、`fanout` 和 `workers`。默认运行的摘要不含这些字段。
+
+`--load-duration` 会停止发起新调用，但允许已经在途的调用完成，因此 `elapsedMs` 可能超出测试窗口，超出的时长至多等于一次调用。达到 `--load-duration` 的运行至少按整个窗口测量，所以用 `--load-rate 1` 运行五秒会报告每秒 1 次调用。每次调用仍受服务器请求超时限制，其值取自目录或配置文件中的 `requestTimeout`。
+
+<a id="watching-a-run" />
+
+## 观察运行过程
+
+- **进度**。每隔 `--load-progress` 秒向 stderr 输出一行，包含累计总数、最近区间的完成速率及成功调用的 p50 与 p99，例如 `[load 12.0s] 1234 calls (1230 ok, 4 failed), 102.3/s, p50 12.1 / p99 40.2 ms`。预热时会加上 `warm-up` 前缀，阶梯运行时会加上 `stage N`。`--quiet` 可关闭此输出，此内容不会输出到 stdout。
+- **时间序列**。`--load-interval <sec>` 添加 `intervals` 数组，按调用完成的时间分区，每个区间一条记录，并保留空区间。这样运行中途的 GC 暂停或缓慢的资源泄漏不会被平均值掩盖。每条记录包含 `startMs` 和 `endMs`，以及与总计相同的调用数、速率、延迟和消息计数。
+- **预热**。`--load-warmup <sec>` 使用相同连接先运行一段时间，并将预热调用排除在所有统计之外。`--load-duration` 和 `--load-requests` 仅约束正式测量部分，预热情况由 `warmup` 报告。预热提前停止时，测试会立即结束，不作测量。`--load-steps` 与 `--load-ramp` 不支持另设预热，它们的第一阶段已起到同样作用。
+
+<a id="saving-every-call" />
+
+## 保存每次调用
+
+在 CLI 上，使用 `--load` 时，`--output <path>` 会为每次测量的调用写入一行 NDJSON，以便做摘要不支持的分析，例如绘制自定义直方图、生成按时间分布的散点图，或与服务器日志关联。摘要仍输出到 stdout。
+
+```json
+{"seq":17,"worker":3,"startMs":412.5,"latencyMs":14.218,"outcome":"ok"}
+{"seq":18,"worker":0,"startMs":415.02,"latencyMs":30001.4,"outcome":"error","message":"Request timed out"}
+```
+
+- `seq` 是整个测试范围内的调用编号，`worker` 是执行调用的工作单元。`startMs` 从运行开始计时，阶梯运行时从该阶段开始计时。
+- `outcome` 取值为 `ok`、`tool_error`（将结果文本放在 `message` 中）或 `error`（附带抛出的消息）。场景添加 `step`，阶梯运行添加 `stage`。
+- 各行按完成时间排序，预热调用不会写入。
+- `--output-format` 不能和 `--load` 同时使用。如果文件写入失败，会在打印摘要后以 `1` 退出（`output_write_failed`）。
+
+<a id="varying-the-arguments" />
+
+## 改变参数
+
+对于会缓存结果或消除重复请求的服务器，用固定参数测试会显著快于真实负载。可同时使用以下两种方法改变每次调用的参数：
+
+```bash
+# a distinct id per call, and a random page from 1 to 50
+mcp-inspector --cli <server> --method tools/call --tool-name lookup \
+  --tool-arg id=user-{{seq}} --tool-arg page={{rand:1-50}} --load --load-requests 1000
+
+# one argument object per line of args.ndjson, in turn
+mcp-inspector --cli <server> --method tools/call --tool-name search \
+  --load --load-args-file args.ndjson --load-duration 30
+```
+
+**占位符**可用于调用参数中的任何字符串值（`--tool-arg`、`--tool-args-json`、参数文件的一行，以及场景步骤的 `args` 和 `uri`），仅在 `--load` 运行中生效：
+
+| 占位符 | 替换值 |
+| ---------------------- | ------------------------------------------------ |
+| `{{seq}}` | 按发起顺序确定的调用编号，从 `1` 开始。 |
+| `{{worker}}` | 发起调用的工作单元索引，从 `0` 开始。 |
+| `{{uuid}}` | 一个新生成的随机 UUID（v4）。 |
+| `{{rand:<min>-<max>}}` | 从 `min` 到 `max` 的随机整数，包括两个端点。 |
+
+如果一个值恰好是一个数字占位符，例如 `page={{rand:1-50}}`，就会按数字发送，因此整数类型的参数会收到整数。出现在其他文本中的占位符（如 `user-{{seq}}`）生成字符串。双花括号中的其他内容会原样发送，因此本身就是模板的参数不会受到影响。`{{rand:…}}` 的边界颠倒或超出范围时，会在建立连接前以 `1` 退出（`load_args_invalid`）。没有占位符的 `--tool-arg` 值，根据工具的 `inputSchema` 确定类型，与单次 [`tools/call`](/docs/2026-07-28/tools/inspector/cli) 一样。例如，`zip=10001` 会以 `"10001"` 到达字符串属性。
+
+**`--load-args-file <file>`** 是 NDJSON 格式，每行一个 JSON 对象。每次调用依次取下一行，或使用 `--load-args-random` 随机取一行，到末尾后循环，并将它合并到 `--tool-arg` 和 `--tool-args-json` 参数上。同名键以文件中的行为准。各行中的占位符也会被替换。文件无法读取或某行不是 JSON 对象时，以 `1` 退出（`load_args_invalid`）。它无法与 `--load-scenario` 配合使用，因为场景步骤自带 `args`。
+
+<a id="scenarios" />
+
+## 场景
+
+真实流量通常由不同工具及参数组成。`--load-scenario <file>` 会在相同连接及限制下按权重混合运行 `tools/call`、`resources/read` 和 `prompts/get` 步骤：
+
+```json
+{
+  "steps": [
+    {
+      "name": "search",
+      "method": "tools/call",
+      "tool": "search",
+      "args": { "query": "mcp" },
+      "weight": 7
+    },
+    { "method": "resources/read", "uri": "docs://readme", "weight": 2 },
+    {
+      "method": "prompts/get",
+      "prompt": "summarize",
+      "args": { "style": "short" },
+      "weight": 1
+    }
+  ]
+}
+```
+
+```bash
+mcp-inspector --cli <server> --method tools/call \
+  --load --load-scenario scenario.json --load-duration 30 --load-concurrency 20
+```
+
+- **文件**可采用上面的对象结构，或直接提供步骤数组。每个步骤包含 `method` 及调用目标（`tool`、`uri` 或 `prompt`），并可包含 `args`（工具和提示词的参数）、`meta`（请求的 `_meta`）、`weight`（正数，默认为 `1`）和 `name`。其他键都会报错。例如误写为 `"argument"` 时，运行会失败，避免无声地发出空参数请求。文件出现任何问题，都会在建立连接前以 `1` 退出（`load_scenario_invalid`）。
+- **严格按权重混合**。按平滑加权轮询选择步骤，因此权重 `7:2:1` 会在每 10 次调用中交错发起恰好 7、2 和 1 次调用，同一场景运行两次所得结果可比较。
+- **摘要**在顶层保留总计，便于用阈值判断混合负载的整体表现，并添加 `steps` 数组。各步骤会列出 `name`、`method`、`target` 和 `weight`，以及与总计采用同样格式的单步计数、速率、延迟及消息。
+- **预先检查工具。资源与提示词在调用时检查。**如果工具缺失，会在计时前以 `5` 退出（`tool_not_found`）。服务器可能支持未列出的 URI 或提示词，因此目标错误时会计入该步骤的 `errors`。
+- `--load-scenario` 取代 `--tool-name`、`--tool-arg`、`--tool-args-json` 和 `--tool-metadata`，因此不可与其中任意标志同时使用。仍需传入 `--method tools/call` 以选择负载模式。
+
+<a id="stepped-and-ramped-load" />
+
+## 阶梯负载与逐级增压
+
+单一并发量或速率能反映服务器在一种负载水平下的表现。要找出延迟或错误开始上升的位置，可在一次运行中连续执行多个逐级增压阶段，每个阶段对应一行摘要：
+
+```bash
+# concurrency 10, 25, 50, then 100, 30 seconds each
+mcp-inspector --cli <server> --method tools/call --tool-name search \
+  --tool-arg query=mcp --load --load-steps 10,25,50,100 --load-step-duration 30
+
+# rate from 50/s to 500/s over two minutes in 10 s stairs, over 200 workers,
+# stopping at the first stage whose p99 tops 250 ms
+mcp-inspector --cli <server> --method tools/call --tool-name search \
+  --tool-arg query=mcp --load --load-ramp 50:500:120 --load-step-duration 10 \
+  --load-step-by rate --load-concurrency 200 --load-max-p99 250 --load-stop-on-breach
+```
+
+- **`--load-steps <list>`** 为每个级别运行一个阶段。**`--load-ramp <from>:<to>:<sec>`** 将 `sec / --load-step-duration` 个阶段均匀分布在 `from` 与 `to` 之间，包含两个端点。阶梯方式为每个级别留下足够的测量时间，并提供单独的一行结果。
+- **`--load-step-by`** 决定级别表示什么。`concurrency`（默认）表示并发调用数，因此不能同时设置 `--load-concurrency`。`rate` 表示大小固定为 `--load-concurrency` 的工作单元池每秒发起的调用数，因此不能同时设置 `--load-rate`。
+- **每个阶段运行 `--load-step-duration`** 秒（默认 `10`），因此不能同时设置 `--load-duration` 和 `--load-requests`。连接只建立一次，并在各个阶段复用。
+- **摘要**在顶层保留所有阶段的总计，并添加 `stages` 数组，为每个已运行的阶段提供完整摘要，其中包含 `stage`、`stepBy` 和 `level`。
+- **任意阶段提前停止都会结束测试**。使用 `--load-stop-on-breach`（须设置[阈值](#thresholds)）时，第一个超限的阶段也会结束运行，`stoppedEarly.reason` 为 `threshold_breached`。未使用此选项时会运行所有阶段，但如有任一阶段超限，测试仍会以 `10` 退出。
+
+<a id="open-loop" />
+
+## 开环
+
+`--load-rate` 默认使用闭环。没有空闲工作单元领取的时隙会被丢弃，因此跟不上速率的服务器会收到更少请求，测得的延迟可能低于真实用户的体验。`--load-open-loop` 则将速率时间表保留为请求到达计划：
+
+- **运行期间不会丢弃任何时隙。**到达预定时间但工作单元全忙的时隙会等待，有空闲单元时立即启动。
+- **各次调用从计划开始时间计时**，因此等待工作单元的时间也计入延迟。服务器响应慢导致的排队会反映在 `latencyMs` 中。
+- `--load-concurrency` 仍然限制在途调用数。时间窗口结束时仍在等待的时隙会计入 `droppedSlots`，摘要带有 `"openLoop": true`。
+- 它需要 `--load-rate` 或 `--load-step-by rate`。使用后者时，各阶段都会以开环运行。
+
+<a id="when-a-run-fails-or-stops" />
+
+## 运行失败或停止时
+
+工具只在计时前查找一次。因此，缺少工具时直接以 `5` 退出，不会报告 100% 的错误率。除此之外，除非设置了[阈值](#thresholds)，已完成的运行不论错误率如何都以 `0` 退出，因为摘要本身就是结果。
+
+服务器如果在运行中停止，窗口内余下调用可能瞬间失败成千上万次。为避免这种情况，连续 50 次调用抛出异常，或整整一秒内每次调用都抛出异常时，测试会提前停止。只有抛出异常的调用才会计入，因为工具报错仍然意味着服务器给出了响应。摘要涵盖已完成的部分并包含 `"stoppedEarly": { "reason": "consecutive_errors" }`，stderr 会给出警告。退出码保持原规则。
+
+首次按 Ctrl+C 或收到 SIGTERM 时，测试停止发起新调用，让在途调用完成，再输出已完成部分的摘要，将 `stoppedEarly.reason` 标为 `interrupted`。随后以 `130` 退出（错误封装的 `code` 为 `interrupted`），且不检查任何阈值。再次按 Ctrl+C 会立即以 `130` 退出。
+
+负载运行不会提示进行 OAuth 提升授权。如果工具需要当前会话缺少的作用域，每次调用都会失败，质询显示在 `errorMessages` 中。先对该工具执行一次普通的 `tools/call` 以授予相应作用域，再测试其负载。
+
+<a id="thresholds" />
+
+## 阈值
+
+设置阈值，可根据运行结果决定 CI 任务是否通过，无需解析摘要：
+
+```bash
+# fail the job if more than 1% of calls fail, or p99 is above 250 ms
+mcp-inspector --cli <server> --method tools/call --tool-name search \
+  --tool-arg query=mcp --load --load-requests 1000 \
+  --load-max-error-rate 0.01 --load-max-p99 250
+```
+
+| 标志 | 以 `10` 退出的条件 | 错误封装中的 `code` |
+| ---------------------------------- | ------------------------------------------------------------------------ | -------------------------- |
+| `--load-max-error-rate <fraction>` | 失败调用的比例高于此值（`0` 到 `1`）。 | `load_error_rate_exceeded` |
+| `--load-max-p50 <ms>` | 成功调用的 p50 延迟高于指定的毫秒数。 | `load_p50_exceeded` |
+| `--load-max-p95 <ms>` | 与上一项相同，针对 p95。 | `load_p95_exceeded` |
+| `--load-max-p99 <ms>` | 与上一项相同，针对 p99。 | `load_p99_exceeded` |
+| `--load-min-throughput <n>` | 每秒成功调用数（`okThroughput`）低于此值。 | `load_throughput_below` |
+
+- 无论结果如何，都会先输出完整摘要。超限后以 `10` 退出，向 stderr 输出错误封装。如果多项超限，消息会列出所有超限项，`code` 指向表格顺序中的第一项。
+- 等于阈值时可通过。错误率检查使用失败调用的确切占比（`toolErrors` 与 `errors` 之和除以 `requests`），不使用舍入后的 `errorRate`，因此只要有一次失败，`--load-max-error-rate 0` 就会失败。
+- 延迟检查针对成功调用，因此即使一半调用立即失败，也不会因失败得快而通过检查。如果没有成功调用，就没有可比较的延迟，会判定失败。`--load-min-throughput` 也只统计成功的调用。
+- [阶梯运行](#stepped-and-ramped-load)按阶段判断，消息会指出第一个超限的阶段。
+
+<a id="comparing-against-a-baseline" />
+
+## 与基线比较
+
+绝对阈值需要选定，服务器变化后还要重新选定。如果要将“不比上一次差”作为通过条件，可保存一次运行的摘要，并与后续运行比较：
+
+```bash
+# on the release: save the summary
+mcp-inspector --cli <server> --method tools/call --tool-name search \
+  --tool-arg query=mcp --load --load-duration 30 --format json > baseline.json
+
+# on each change: the same run, failing if anything is more than 10% worse
+mcp-inspector --cli <server> --method tools/call --tool-name search \
+  --tool-arg query=mcp --load --load-duration 30 \
+  --load-baseline baseline.json --load-max-regression 10%
+```
+
+- **比较四个指标**：成功调用的 p50、p99 和 `okThroughput` 按相对变化比较；错误率按百分点比较，因为健康基线的错误率一般为 `0`，相对变化会趋于无穷。
+- **比较结果输出到 stderr**，位于摘要之后，每个指标一行（`--quiet` 可屏蔽）。不带 `--load-max-regression` 时只报告结果。如果设置它后有任一指标比基线差且超过容许范围，会以 `10` 退出（`load_regression`）。绝对阈值优先判定。
+- **两次运行的配置必须一致**：工具或场景步骤、并发数、时长、请求数、速率、开环、连接数、会话反复建立方式和阶段均须相同。否则以 `1` 退出（`load_baseline_mismatch`），并列出各项差异。阶梯运行按阶段比较。
+- **建立连接前会读取基线。**支持两种 JSON 格式，即 CLI 的 `{ "result": … }` 包装，或 mcpdo 和管道输出的直接摘要。文件不是摘要，或基线测试提前结束时，会以 `1` 退出（`load_baseline_invalid`）。
+
+<a id="multiple-sessions" />
+
+## 多会话
+
+默认所有调用共享一条连接，因此测试会测量服务器处理单一会话并发请求的情况。`--load-connections <n>` 使用相同的传输、请求头及 OAuth 打开 `n` 条独立连接，从而观察仅在多会话场景下出现的各会话状态、建立成本、连接限制和资源争用。
+
+- **仅适用于 HTTP 和 SSE。**在 stdio 中，每条连接都会生成自己的服务器进程，测到的是 `n` 个隔离的服务器。stdio 上使用多条连接会以 `1` 退出（`load_flag_conflict`）。HTTP 和 SSE 可测量单个服务器中的 `n` 个会话。
+- **`--load-concurrency` 与 `--load-rate` 是所有连接的总量。**工作单元会尽量均匀分配，因此 `--load-connections` 不能超过 `--load-concurrency`。
+- **连接建立用时不计入延迟。**所有连接都在计时前打开，连接耗时另记在 `connections.connectMs`。
+- **打开连接失败不算调用错误。**测试会在成功打开的连接上继续，失败计入 `connections`，不计入 `errors` 或 `errorRate`：
+
+  ```json
+  "connections": {
+    "requested": 50,
+    "opened": 48,
+    "failed": 2,
+    "connectMs": { "min": 8.2, "mean": 21.7, "p50": 19.4, "p90": 33.0, "p95": 38.1, "p99": 41.8, "p999": 41.8, "max": 41.8 },
+    "errorMessages": [{ "message": "Too many sessions", "count": 2 }]
+  }
+  ```
+
+- **OAuth**。额外连接复用第一条连接的令牌，不会各自开启登录流程。对于会轮换刷新令牌的服务器，两条连接同时刷新过期令牌时，可能有一次刷新失败，并显示为调用错误。
+
+<a id="session-churn" />
+
+## 反复建立会话
+
+`--load-connections` 一次性打开并保留会话，因此不会对会话建立、单会话状态以及网关后方服务器常遇到的大量短会话施加负载。使用 `--load-churn` 时，每个工作单元会连接、发出 `--load-churn-calls` 次调用（默认 `1`）、断开连接并重新开始：
+
+```bash
+# 20 workers, each opening a fresh session for every 5 calls, for 30 s
+mcp-inspector --cli https://example.com/mcp --method tools/call --tool-name search \
+  --tool-arg query=mcp --load --load-concurrency 20 --load-duration 30 \
+  --load-churn --load-churn-calls 5
+```
+
+- **建立连接的时间不计入调用延迟。**会话数据在单独的 `churn` 区块中报告，包括 `opened`、`failed`、`closeFailed`、`connectMs`（含握手）和连接的 `errorMessages`。在[开环](#open-loop)中，调用从计划开始时间计时，因此其中也包括连接时间。
+- **建立会话失败不算调用错误**，但仍计入提前停止条件。若服务器拒绝所有会话，测试会在约一秒后结束。
+- **仅适用于 HTTP 和 SSE**，原因与 `--load-connections` 相同，且不可与其同时使用。会话仅使用已保存的凭据，由 CLI 第一条连接完成所需的登录。
+- **`--load-rate` 为单个会话的轮次定速**，其中包括建立连接，因此缓慢的握手会使实际调用偏离均匀分布的时间表。由于连接失败或延迟而错过的时隙显示在 `droppedSlots` 中。
+
+<a id="notification-fan-out" />
+
+## 通知扇出
+
+单次请求的延迟无法反映服务器把 `notifications/resources/updated` 分发给许多订阅者的成本，也看不出每个订阅者的等待时长。`--load-subscribe <uri>` 会打开 `--load-subscribers` 个会话（默认 `1`），让各会话订阅资源，并测量通知：
+
+```bash
+# 50 subscribers; each call of update_doc should notify all of them
+mcp-inspector --cli https://example.com/mcp --method tools/call \
+  --tool-name update_doc --tool-arg id=1 --load --load-requests 100 \
+  --load-subscribe docs://1 --load-subscribers 50
+
+# no trigger: listen for 30 s to the server's own updates
+mcp-inspector --cli https://example.com/mcp --method tools/call --load \
+  --load-subscribe feed://live --load-subscribers 50 --load-duration 30
+```
+
+- **触发模式**，指定工具或场景。预期每次成功调用都更新资源一次。触发顺序执行（`--load-concurrency` 必须为 `1`），从而把每条通知与相应调用对应起来。投递延迟从该调用开始计时。
+- **被动模式**，不指定工具，不会发出工具调用。测试监听 `--load-duration` 指定的时长，并从第一位订阅者收到每次更新时开始计量延迟，得出扇出投递的时间跨度。
+- **运行结束后**，订阅者有 `--load-subscribe-wait` 秒（默认 `2`）接收剩余通知，超时未到达的记为漏收。`fanout` 区块报告 `updates`（每位订阅者的预期数量）、`delivered`、`missed`、`sessionsMissed`、`unexpected`、`deliveryMs`，以及建立成本 `connectMs` 和 `subscribeMs`。
+- 无法建立或订阅的会话计入 `failed`，其他会话继续运行。多个订阅者须连接 HTTP 或 SSE 服务器，额外会话仅使用已存储的凭据。扇出不能与 `--load-connections`、`--load-churn`、阶梯负载、`--load-warmup` 或 `--load-open-loop` 搭配使用。
+
+<a id="multiple-generator-processes" />
+
+## 多个负载生成进程
+
+单个 Node 进程存在容量上限，因此高负载下瓶颈可能是 Inspector。CLI 中的 `--load-workers <n>` 会将同一次运行分摊到 `n` 个负载生成进程：
+
+```bash
+# 400 in flight, 4000 calls/s, over 4 generator processes
+mcp-inspector --cli https://example.com/mcp --method tools/call --tool-name search \
+  --tool-arg query=mcp --load --load-concurrency 400 --load-rate 4000 \
+  --load-duration 60 --load-workers 4
+```
+
+- **拆分一次运行**。CLI 先连接一次，让登录在工作进程启动前完成，然后把自己的命令作为 `n` 个子进程重跑。每个进程均分 `--load-concurrency`、`--load-requests` 和 `--load-rate`，只使用已存储的凭据连接。时长、预热、场景和参数行等其他选项原样应用到每个工作进程。
+- **精确合并摘要**。工作进程传回调用数、错误计数和延迟直方图，CLI 将它们合并，就像由单个记录器记录了所有调用一样。摘要增加 `"workers": n`，阈值和基线检查使用合并结果。
+- **停止会传递到每个工作进程**。一个工作进程提前停止时，CLI 会用相同的 `stoppedEarly` 原因停止其余进程。Ctrl+C 会停止所有进程，但仍打印合并摘要。如果某个进程彻底失败，其他进程停止后，整次测试以该进程的退出码退出（`load_worker_failed`）。
+- **跨进程保持速率和混合比例**。各工作进程的速率时间表有偏移，所有进程交错执行，使整体间隔保持均匀。`{{seq}}` 和 `{{worker}}` 在进程间保持唯一。进度行汇总各进程的最新报告，并显示最慢进程的 p50 与 p99。最终摘要的延迟是精确合并的结果。
+- `n` 不能超过 `--load-concurrency` 或 `--load-requests`。仅适用于 HTTP 和 SSE，因为每个工作进程会开启自己的会话。不可与阶梯负载、`--load-interval`、`--load-connections`、`--load-churn`、`--load-subscribe` 或 `--output` 搭配使用。mcpdo 没有 `--load-workers`，因为测试在守护进程内使用已有连接运行。
+
+<a id="on-an-mcpdo-connection" />
+
+## 在 mcpdo 连接上
+
+`mcpdo tools/call --load` 接受上面除 `--output` 和 `--load-workers` 之外的标志。默认 `--format text` 与 CLI 一样输出便于阅读的摘要表格，运行中也会向 stderr 打印进度行。`--format json` 与其他 mcpdo 命令一样，直接输出摘要对象，没有 `{ "result": … }` 封装，也不向守护进程请求进度行。超过阈值或基线时，在打印摘要后以 `10` 退出，其错误封装 `code` 与 CLI 相同。
+
+在守护进程连接上运行时的差异：
+
+- **测试在守护进程内运行**，使用连接上带传输、请求头和 OAuth 令牌的活动客户端。`mcpdo` 进程只为整次运行进行一次往返，所以较长的 `--load-duration` 或多个阶梯阶段不会被提前截断。连接的请求超时仍应用到各个调用。
+- **文件由 `mcpdo` 读取。**`--load-scenario`、`--load-args-file` 或 `--load-baseline` 路径相对于工作目录。解析后的内容会随测试发送给守护进程。
+- **同一连接的后续命令须等待测试结束。**连接[一次处理一个调用](/docs/2026-07-28/tools/inspector/mcpdo#addressing-a-connection)，整个负载运行算一次调用，因此运行期间发送的 `tools/list` 会在测试结束后开始。其他连接以及已在运行的 `logging/tail` 或 `resources/subscribe` 流不受影响。
+- **Ctrl+C 结束运行。**不再发起新调用，也会取消在途调用，所以连接可立即复用。调用方已退出，因此不会打印摘要。
+- **连接中断会提前结束运行**，返回已完成部分的摘要，并标为 `"stoppedEarly": { "reason": "connection_lost" }`。连接中断时尚在途的调用计入 `errors`，在 `errorMessages` 下记为 `AbortError: load run stopped: <detail>`。连接仍然正常、服务器却持续调用失败时，与 CLI 一样，会以 `consecutive_errors` 停止。下一条命令正常重新打开连接。
+- **额外会话在守护进程内打开。**`--load-connections`、`--load-churn` 和 `--load-subscribers` 只使用保存的设置和凭据打开会话，因此需要先建立连接。连接自身的客户端始终是第一个会话。额外会话不会出现在 `connections/list`，并在测试结束后关闭。
+- **如果连接已经订阅 `--load-subscribe` 指定的资源**，也就是已经有运行中的 `resources/subscribe` 流，那么它会在测试期间继续接收通知，结束后仍保持订阅。
+- **引导获取会被取消。**运行过程无法回答中途出现的请求，所以服务器发起的每次引导获取都会被取消。可用 `connect --elicit off` 避免服务器发起这些请求。

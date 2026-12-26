@@ -28,19 +28,19 @@ title: 关键变更
 
 ## 次要变更
 
-1. 在 `ClientCapabilities` 和 `ServerCapabilities` 中添加 `extensions` 字段，以支持核心协议之外的可选 [扩展](/docs/extensions/overview)。
+1. 向 `ClientCapabilities` 和 `ServerCapabilities` 添加 `extensions` 字段，以支持核心协议之外的可选[扩展](/extensions/overview)。
 2. 记录 `_meta` 键（`traceparent`、`tracestate`、`baggage`）的 OpenTelemetry 追踪上下文传播约定（[SEP-414](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/414)）。
 3. 服务器 **应当** 以确定性顺序从 `tools/list` 返回工具，以便支持客户端侧缓存并提高 LLM 提示缓存命中率。
 4. 在 Streamable HTTP POST 请求中要求使用标准 MCP 请求头（`Mcp-Method`、`Mcp-Name`），并通过 `x-mcp-header` 支持从工具参数传递自定义请求头（[SEP-2243](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2243)）。
-5. 通过新的 `CacheableResult` 接口，要求 `tools/list`、`prompts/list`、`resources/list`、`resources/read` 和 `resources/templates/list` 的返回结果包含 `ttlMs` 和 `cacheScope` 字段。`ttlMs` 是一个新鲜度提示（以毫秒为单位），允许客户端缓存响应并减少轮询；`cacheScope`（`"public"` 或 `"private"`）控制共享中介是否可以缓存该响应。这两个字段与现有的 `listChanged` 通知相辅相成（[SEP-2549](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2549)）。
-6. 将资源未找到错误码从 `-32002` 更改为 `-32602`（无效参数），以与 JSON-RPC 规范保持一致。
+5. 通过新的 `CacheableResult` 接口，要求 `server/discover`、`tools/list`、`prompts/list`、`resources/list`、`resources/read` 及 `resources/templates/list` 返回的结果包含 `ttlMs` 和 `cacheScope` 字段。`ttlMs` 是以毫秒计的新鲜度提示，允许客户端缓存响应并减少轮询。`cacheScope`（`"public"` 或 `"private"`）控制共享中介能否缓存响应。这两个字段与现有的 `listChanged` 通知相互补充（[SEP-2549](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2549)、[PR #2855](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2855)）。
+6. 将找不到资源的错误代码从 `-32002` 改为 `-32602`（Invalid Params），以符合 JSON-RPC 规范（[SEP-2164](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2164)）。
 7. 按照 [RFC 9207](https://datatracker.ietf.org/doc/html/rfc9207)，授权服务器 **应当** 在授权响应中包含 `iss` 参数；并且 MCP 客户端 **必须** 在兑换授权码之前，将该 `iss` 与记录的颁发者进行校验（[SEP-2468](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2468)）。
 8. 要求 MCP 客户端在动态客户端注册期间指定适当的 `application_type`，以避免 OpenID Connect 重定向 URI 冲突（[SEP-837](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/837)）。
 9. 明确客户端凭据与颁发它们的授权服务器绑定：客户端 **必须** 按颁发者标识符对持久化凭据进行键控，**不得** 将其与不同的授权服务器复用，并且在授权服务器变更时 **必须** 重新注册（[SEP-2352](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2352)）。
 10. 放宽 `inputSchema` 和 `outputSchema`，允许任意 JSON Schema 2020-12 关键字，并允许 `structuredContent` 为任意 JSON 值。添加 `$ref` 解析要求和组合关键字资源边界（[SEP-2106](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2106)）。
 11. 移除 `notifications/elicitation/complete` 通知以及 URL 模式 elicitation 请求中的 `elicitationId` 字段，这两者都在 `2025-11-25` 中引入。在
     [多轮往返请求](/specification/2026-07-28/basic/patterns/mrtr) 模式下，客户端通过重试原始请求来了解带外交互的结果，因此服务器发起的完成信号——以及用于关联该信号的标识符——已不再适合该协议。需要在重试之间对 elicitation 进行关联的服务器，应在 `requestState` 中编码自己的标识符。
-12. 定义一项 [错误码分配策略](/specification/2026-07-28/basic/index#error-codes)，将 JSON-RPC 服务器错误范围划分如下：`-32000` 到 `-32019` 保持实现自定义（现有 SDK 的用法予以保留），`-32020` 到 `-32099` 保留给 MCP 规范。相应地重编号本草案中引入的错误码——`HeaderMismatch` `-32001` → `-32020`，`MissingRequiredClientCapability` `-32003` → `-32021`，`UnsupportedProtocolVersion` `-32004` → `-32022`——并将仅在传输正文中存在的 `HeaderMismatchError` 添加到 schema 中。
+12. 定义[错误码分配政策](/specification/2026-07-28/basic/index#error-codes)，划分 JSON-RPC 服务器错误范围。`-32000` 至 `-32019` 仍由实现定义（现有 SDK 的用法可继续保留），`-32020` 至 `-32099` 为 MCP 规范保留。相应地为此修订版较早草案引入的错误码重新编号：`HeaderMismatch` 的 `-32001` → `-32020`，`MissingRequiredClientCapability` 的 `-32003` → `-32021`，`UnsupportedProtocolVersion` 的 `-32004` → `-32022`，并将此前仅在传输说明中提到的 `HeaderMismatchError` 加入模式。
 
 ## 已弃用
 

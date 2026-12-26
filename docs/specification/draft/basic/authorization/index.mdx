@@ -49,8 +49,6 @@ sidebarTitle: 概览
 
 _**MCP 客户端**_ 充当 [OAuth 2.1 客户端](https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-13.html#name-roles)，代表资源所有者发起受保护资源请求。
 
-_授权服务器_ 负责在必要时与用户交互，并签发供 MCP 服务器使用的访问令牌。
-
 授权服务器的实现细节不在本规范的范围内。它可以与资源服务器托管在一起，也可以是独立实体。[授权服务器发现](/specification/draft/basic/authorization/authorization-server-discovery) 规定了 MCP 服务器如何向客户端指示其对应授权服务器的位置。
 
 <a id="overview" />
@@ -59,7 +57,8 @@ _授权服务器_ 负责在必要时与用户交互，并签发供 MCP 服务器
 1. 授权服务器 **MUST** 实现 OAuth 2.1，并为机密客户端和公有客户端采取适当的安全措施。
 
 2. 授权服务器和 MCP 客户端 **应该** 支持 [OAuth 客户端 ID 元数据文档](/specification/draft/basic/authorization/client-registration#client-id-metadata-documents)
-   （[草稿-ietf-oauth-client-id-metadata-document-03]（https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03））。
+   （[draft-ietf-oauth-client-id-metadata-document-03](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03)）。
+
 3. 授权服务器和 MCP 客户端 **MAY** 支持 OAuth 2.0 动态客户端注册协议
    ([RFC7591](https://datatracker.ietf.org/doc/html/rfc7591))。请注意，
    [动态客户端注册](/specification/draft/basic/authorization/client-registration#dynamic-client-registration)
@@ -97,9 +96,6 @@ MCP 服务器 **应当** 在 `WWW-Authenticate` 头中包含 `scope` 参数，�
 或超集，或者是既非严格子集也非严格超集的另一组作用域。客户端 **不得** 假定挑战中的
 作用域集合与 `scopes_supported` 之间存在任何特定的集合关系。客户端 **必须** 将挑战中提供的作用域视为当前操作的权威依据。这些作用域是满足当前请求所必需的。
 
-在重新授权时，客户端 **应当** 将这些作用域与之前已授予的任何作用域一并包含在内，以避免丢失其他操作所需的权限
-（参见 [逐步提升授权流程](#step-up-authorization-flow)）。服务器 **应当** 尽量保持其构建作用域集合方式的一致性，但不要求通过 `scopes_supported` 公开每一个动态发放的作用域。
-
 带有作用域指引的 401 响应示例：
 
 ```http
@@ -115,7 +111,7 @@ WWW-Authenticate: Bearer resource_metadata="https://mcp.example.com/.well-known/
 
 `scopes_supported` 字段旨在表示所需的最小范围集
 对于基本功能（请参阅[范围最小化](/docs/draft/tutorials/security/security_best_practices#scope-minimization)），
-通过逐步授权流程步骤逐步请求更多范围
+通过[逐步提升授权流程](#step-up-authorization-flow)逐步请求更多作用域，见
 [范围挑战处理](#scope-challenge-handling) 部分中描述。
 
 <a id="authorization-flow-steps" />
@@ -182,7 +178,7 @@ MCP 授权服务器 **SHOULD** 在授权响应中包含 `iss` 参数，包括错
 在接收授权响应时，MCP 客户端 **MUST** 在将授权码传递给任何令牌端点之前，应用 [RFC9207 第 2.4 节](https://datatracker.ietf.org/doc/html/rfc9207#section-2.4)中的验证：
 
 | `authorization_response_iss_parameter_supported` | 响应中的 `iss` | 客户端操作                                                                              |
-| ------------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------ |
+| ------------------------------------------------ | ----------------- | ------------------------------------------------------------------------------------------ |
 | `true`                                           | 存在            | 使用简单字符串比较与记录的颁发者进行比较（[RFC3986 第 6.2.1 节][1]） |
 | `true`                                           | 不存在          | 拒绝响应                                                                        |
 | `false` 或不存在                                | 存在            | 使用简单字符串比较与记录的颁发者进行比较（[RFC3986 第 6.2.1 节][1]） |
@@ -246,8 +242,6 @@ MCP 客户端 **SHOULD** 按照 [RFC 8707](https://www.rfc-editor.org/rfc/rfc870
 在向 MCP 服务器发出请求时，访问令牌的处理 **必须** 符合
 [OAuth 2.1 第 5 节“资源请求”](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-5) 中定义的要求。
 
-具体而言：
-
 1. MCP 客户端 **必须** 使用
    [OAuth 2.1 第 5.1.1 节](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-5.1.1) 中定义的 Authorization 请求头字段：
 
@@ -262,24 +256,35 @@ Authorization: Bearer <access-token>
 请求示例：
 
 ```http
-GET /mcp HTTP/1.1
+POST /mcp HTTP/1.1
 Host: mcp.example.com
 Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: 2026-07-28
+Mcp-Method: tools/list
+
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/list",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "ExampleClient",
+        "version": "1.0.0"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
 ```
 
 <a id="token-handling" />
 ### 令牌处理
 
-MCP 服务器在其作为 OAuth 2.1 资源服务器的角色下，**必须** 按照
-[OAuth 2.1 第 5.2 节](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-5.2) 的描述验证访问令牌。
-
-MCP 服务器 **必须** 验证访问令牌是专门为其签发的，即以其为预期受众，
-并遵循 [RFC 8707 第 2 节](https://www.rfc-editor.org/rfc/rfc8707.html#section-2)。
-
-如果验证失败，服务器 **必须** 按照
-[OAuth 2.1 第 5.3 节](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-5.3)
-中的错误处理要求进行响应。无效或过期的令牌 **必须** 收到 HTTP 401
-响应。
+MCP 服务器作为 OAuth 2.1 资源服务器，**必须**按 [OAuth 2.1 第 5.2 节](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-5.2)验证访问令牌，并**必须**按 [RFC 8707 第 2 节](https://www.rfc-editor.org/rfc/rfc8707.html#section-2)确认访问令牌专门为自身签发，即本服务器是预期受众。验证失败时，服务器**必须**按 [OAuth 2.1 第 5.3 节](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-5.3)的错误处理要求响应。对无效或过期令牌**必须**返回 HTTP 401。
 
 MCP 客户端 **不得** 向 MCP 服务器发送除 MCP 服务器授权服务器签发之外的令牌。
 
@@ -295,7 +300,7 @@ MCP 服务器 **不得** 接受或转发任何其他令牌。
 
 **MCP 客户端** 若需要刷新令牌：
 
-- **必须**按照 [OAuth 2.1 第 4.3 节](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-14#section-4.3) 的规定，在传输和存储过程中保持刷新令牌的机密性
+- **必须**按 [OAuth 2.1 第 4.3 节](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-4.3)的要求，在传输与存储过程中保护刷新令牌的机密性
 - **应当**在其 `grant_types` 客户端元数据中包含 `refresh_token`
 - 当授权服务器元数据在 `scopes_supported` 中包含 `offline_access` 时，**可以**在授权请求和令牌请求的 `scope` 参数中添加 `offline_access`
 - **不得**假定一定会签发刷新令牌；是否签发由授权服务器自行决定
@@ -308,7 +313,7 @@ MCP 服务器 **不得** 接受或转发任何其他令牌。
 服务器在发生授权错误时，**必须**返回适当的 HTTP 状态码：
 
 | 状态码 | 描述         | 用途                                 |
-| ------ | ------------ | ------------------------------------ |
+| ----------- | ------------ | ------------------------------------------ |
 | 401    | 未授权       | 需要授权或令牌无效                   |
 | 403    | 禁止访问     | 范围无效或权限不足                   |
 | 400    | 错误请求     | 授权请求格式错误                     |
@@ -332,12 +337,6 @@ MCP 服务器 **不得** 接受或转发任何其他令牌。
 
 **服务器范围管理**：当返回范围不足错误时，服务器**应当**在 `scope` 参数中包含满足当前操作所需的范围，并与
 [RFC 6750 第 3.1 节](https://datatracker.ietf.org/doc/html/rfc6750#section-3.1) 保持一致。
-
-`scope` 属性描述了访问请求资源所必需的范围——服务器不必包含
-客户端此前已获授的范围。
-
-无论服务器采用什么范围包含策略，服务器**应该**包括所有
-单个挑战中当前操作所需的范围。
 
 逐步挑战（返回一个缺失的范围，然后返回另一个
 在随后的重试中）强制多次授权往返
@@ -368,11 +367,6 @@ WWW-Authenticate: Bearer error="权限不足",
 
 客户端在初始授权期间或运行时会收到与作用域相关的错误（`insufficient_scope`）。
 
-客户端**应该**通过分步升级授权流程请求一个包含更多作用域的新访问令牌来响应这些错误，或者以其他适当方式处理这些错误。
-
-代表用户行事的客户端**应该**尝试分步升级授权流程。代表自身行事的客户端（`client_credentials` 客户端）
-**可以**尝试分步升级授权流程，或立即中止请求。
-
 流程如下：
 
 1. **解析错误信息**，来自授权服务器响应或 `WWW-Authenticate` 标头
@@ -385,7 +379,7 @@ WWW-Authenticate: Bearer error="权限不足",
    [作用域选择策略](#scope-selection-strategy)，
    以获取初始作用域选择指导。
 3. **发起（重新）授权**，并使用确定的作用域集合
-4. **使用新的授权重试原始请求**，重试次数不应超过几次，并将其视为永久性的授权失败
+4. 使用新授权**重试原始请求**，最多重试几次。如果仍失败，则按永久性授权失败处理
 
 客户端**应该**实现重试次数限制，并且**应该**跟踪作用域升级尝试，以避免
 同一资源与操作组合反复失败。

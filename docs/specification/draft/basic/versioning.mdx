@@ -23,6 +23,8 @@ sequenceDiagram
     end
 ```
 
+<a id="terminology" />
+
 ## 术语
 
 本页使用以下术语来描述跨协议修订版的互操作性：
@@ -31,10 +33,11 @@ sequenceDiagram
 - **传统**：通过 `initialize` 握手建立会话的协议版本（`2025-11-25` 及更早）。
 - **双时代**：同时支持现代和传统版本的实现。
 
+<a id="protocol-version-negotiation" />
+
 ## 协议版本协商
 
-每个请求都在其 [`_meta`](/specification/draft/basic/index#meta) 字段中声明其正在使用的协议版本。在 HTTP 上，这一信息也会通过
-[`MCP-Protocol-Version` header](/specification/draft/basic/transports/streamable-http#protocol-version-header) 传递。
+每个请求在 [`_meta`](/specification/draft/basic/index#_meta) 字段中声明所使用的协议版本。使用 HTTP 时，也会在 [`MCP-Protocol-Version` 头](/specification/draft/basic/transports/streamable-http#protocol-version-header)中携带该版本。
 
 如果服务器未实现所请求的版本（无论该版本对服务器来说是未知的，还是服务器已知但选择不支持的版本），它 **MUST** 返回一个
 [`UnsupportedProtocolVersionError`](/specification/draft/schema#unsupportedprotocolversionerror)，并列出其支持的版本：
@@ -60,32 +63,30 @@ sequenceDiagram
 [`server/discover`](/specification/draft/server/discover)。客户端
 **MAY** 在发送任何其他请求之前调用它，以便提前了解服务器支持的版本，但这不是强制要求：客户端可以直接发起任意 RPC，并在首选版本不受支持时处理 `UnsupportedProtocolVersionError`。
 
+<a id="extension-negotiation" />
+
 ## 扩展协商
 
-客户端和服务器可以协商对核心协议之外的可选
-[扩展](/docs/extensions/overview) 的支持。扩展
-会在能力的 `extensions` 字段中声明，该字段是一个从
-扩展标识符到各扩展设置对象的映射。扩展标识符
-**MUST** 遵循带有强制前缀的
-[`_meta` 键命名规则](/specification/draft/basic/index#meta)。
+客户端和服务器可协商对核心协议之外的可选[扩展](/extensions/overview)的支持。能力的 `extensions` 字段用于声明扩展，是从扩展标识符到各扩展设置对象的映射。扩展标识符**必须**遵循 [`_meta` 键命名规则](/specification/draft/basic/index#_meta)，并包含前缀。
 
 以下是一个声明了
 [MCP Apps 扩展](/extensions/apps/overview) 的客户端示例，其标识符为 `io.modelcontextprotocol/ui`：
 
 ```json
 {
-  "capabilities": {
-    "roots": {},
-    "extensions": {
-      "io.modelcontextprotocol/ui": {
-        "mimeTypes": ["text/html;profile=mcp-app"]
+  "_meta": {
+    "io.modelcontextprotocol/clientCapabilities": {
+      "extensions": {
+        "io.modelcontextprotocol/ui": {
+          "mimeTypes": ["text/html;profile=mcp-app"]
+        }
       }
     }
   }
 }
 ```
 
-以下是一个 [Tasks 扩展](/extensions/tasks/overview) 的示例，其标识符为 `io.modelcontextprotocol/tasks`：
+下例中的服务器在 `server/discover` 结果中声明了标识符为 `io.modelcontextprotocol/tasks` 的[任务扩展](/extensions/tasks/overview)：
 
 ```json
 {
@@ -101,6 +102,8 @@ sequenceDiagram
 每个扩展都指定其设置对象的 schema；空对象表示支持该扩展但不附带额外设置。
 
 如果一方支持某个扩展而另一方不支持，支持该扩展的一方 **MUST** 退回到核心协议行为，或以适当错误拒绝该请求。扩展 **SHOULD** 文档化其预期的回退行为。
+
+<a id="backward-compatibility-with-initialization-based-versions" />
 
 ## 与基于初始化的版本向后兼容
 
@@ -129,8 +132,10 @@ sequenceDiagram
 | -------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Modern   | Modern   | 可工作。`server/discover` 是可选的；版本不匹配会表现为 `UnsupportedProtocolVersionError`，客户端会使用双方都支持的版本重试。                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Modern   | Legacy   | 失败。服务器可能以实现定义的错误拒绝请求、保持静默，或者甚至按传统语义处理一个时代不明确的方法。在 stdio 上，客户端 **SHOULD** 先发送 `server/discover` 以确定性地失败；随后客户端向用户展示可操作的错误。                                                                                                                                                                                                                                                                                             |
+| 新协议 | 双协议时期 | 支持。`server/discover` 为可选。版本不匹配时会返回 `UnsupportedProtocolVersionError`，客户端使用双方都支持的版本重试。服务器根据该版本以无状态方式服务客户端。 |
 | Dual-era | Modern   | 可工作。stdio 探测返回 `DiscoverResult`（或 `UnsupportedProtocolVersionError`）；在 HTTP 上，第一个现代请求成功或返回现代错误。客户端保持现代模式。                                                                                                                                                                                                                                                                                                                                                                                  |
 | Dual-era | Legacy   | 可工作。stdio：探测返回非现代错误或超时，客户端回退到 `initialize`。HTTP：现代请求返回 `4xx`，且响应体中没有可识别的现代错误，客户端回退到 `initialize`（并且在必要时进一步回退到已废弃的 HTTP+SSE 传输）。                                                                                                                                                                                                                                                                                         |
+| 双协议时期 | 双协议时期 | 支持。stdio 探测返回 `DiscoverResult`（或 `UnsupportedProtocolVersionError`）；在 HTTP 上，第一个新协议请求会成功或返回新协议错误。若双方共同支持一个新协议版本，客户端继续使用新协议。 |
 | Legacy   | Modern   | 失败。stdio：服务器以 JSON-RPC 错误拒绝 `initialize`；具体错误码由实现决定（`initialize` 是未知方法，且请求还缺少必需的 `_meta` 字段）。HTTP：请求缺少必需的头部，并根据 [server validation](/specification/draft/basic/transports/streamable-http#server-validation) 被拒绝为 `400 Bad Request`（处于已废弃 HTTP+SSE 传输上的客户端则会在其初始 `GET` 时失败）。传统客户端没有向前回退机制。 |
 | Legacy   | Dual-era | 可工作。服务器响应 `initialize`，并根据协商得到的传统修订版为客户端提供服务。                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Legacy   | Legacy   | 根据传统修订版可工作；不在本文档范围内。                                                                                                                                                                                                                                                                                                                                                                                                                                                                |

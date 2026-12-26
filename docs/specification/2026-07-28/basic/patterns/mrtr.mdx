@@ -9,8 +9,10 @@ title: 多轮往返请求
 </Note>
 
 <Note>
-  为了简洁，本页中的请求示例省略了 `_meta` 请求元数据（`io.modelcontextprotocol/protocolVersion`、`io.modelcontextprotocol/clientInfo` 和 `io.modelcontextprotocol/clientCapabilities`）。每个请求 **MUST** 包含必需的 `_meta` 字段；请参见 [`_meta`](/specification/2026-07-28/basic/index#meta)。
+  为简洁起见，本页请求示例省略了 `_meta` 请求元数据（`io.modelcontextprotocol/protocolVersion`、`io.modelcontextprotocol/clientInfo` 和 `io.modelcontextprotocol/clientCapabilities`）。每个请求仍**必须**包含必需的 `_meta` 字段。参阅 [`_meta`](/specification/2026-07-28/basic/index#_meta)。
 </Note>
+
+<a id="multi-round-trip-requests" />
 
 ## 多轮往返请求
 
@@ -169,12 +171,14 @@ sequenceDiagram
 }
 ```
 
+<a id="supported-requests" />
+
 ### 支持的请求
 
 服务器 **MAY** 在以下客户端请求上发送 `InputRequiredResult` 响应：
 
 | 客户端请求                                                                    | 是否支持 InputRequiredResult |
-| ----------------------------------------------------------------------------- | --------------------------- |
+| -------------------------------------------------------------------------------- | ---------------------------- |
 | [`prompts/get`](/specification/2026-07-28/server/prompts#getting-a-prompt)    | 是                          |
 | [`resources/read`](/specification/2026-07-28/server/resources#reading-resources) | 是                        |
 | [`tools/call`](/specification/2026-07-28/server/tools#calling-tools)          | 是                          |
@@ -191,24 +195,26 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant U as 用户
-    participant C as 客户端
-    participant S as 服务器
+    participant U as User
+    participant C as Client
+    participant S as Server
     C->>S: tools/call (id: 1)
-    note over S: 服务器通过询问需要更多信息
+    note over S: Server needs more info via Elicitation
     S-->>C: InputRequiredResult (id: 1, ElicitRequest, requestState)
-    note over C,S: 初始请求终止
+    note over C,S: Initial Request Terminated
 
-    C->>U: 提示用户输入
-    U-->>C: 提供响应
+    C->>U: Prompts user for input
+    U-->>C: Provides responses
 
-    note over C: 客户端重试工具调用 <br/> 携带 inputResponses 和 requestState
+    note over C: Client retries tool call <br/> with inputResponses and requestState
     C->>S: tools/call (id: 2, ElicitResult, requestState)
-    note over S: 服务器重建状态<br/>完成执行
-    S-->>C: Result (id: 2, ToolCallResult)
+    note over S: Server reconstitutes state<br/>Completes execution
+    S-->>C: Result (id: 2, CallToolResult)
 ```
 
 请注意，每一步中的请求都是完全独立的：服务器处理重试时，不需要除重试请求中直接包含的信息之外的任何信息。
+
+<a id="server-requirements-basic-workflow" />
 
 #### 服务器要求（基本工作流）
 

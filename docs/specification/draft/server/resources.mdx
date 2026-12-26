@@ -7,12 +7,7 @@ title: 资源
 Model Context Protocol (MCP) 提供了一种标准化方式，使服务器能够向客户端暴露资源。资源允许服务器共享为语言模型提供上下文的数据，例如文件、数据库模式或特定于应用程序的信息。每个资源都由一个 [URI](https://datatracker.ietf.org/doc/html/rfc3986) 唯一标识。
 
 <Note>
-  For brevity, the request examples on this page omit the `_meta` request
-  metadata (`io.modelcontextprotocol/protocolVersion`,
-  `io.modelcontextprotocol/clientInfo`, and
-  `io.modelcontextprotocol/clientCapabilities`). Every request **MUST** include
-  the required `_meta` fields; see
-  [`_meta`](/specification/draft/basic/index#meta).
+  为简洁起见，本页请求示例省略了 `_meta` 请求元数据（`io.modelcontextprotocol/protocolVersion`、`io.modelcontextprotocol/clientInfo` 和 `io.modelcontextprotocol/clientCapabilities`）。每个请求仍**必须**包含必需的 `_meta` 字段。参阅 [`_meta`](/specification/draft/basic/index#_meta)。
 </Note>
 
 ## User Interaction Model
@@ -46,12 +41,12 @@ MCP 中的资源设计为 **应用驱动** 的，由宿主应用程序根据其�
 
 该能力支持两个可选特性：
 
-- `listChanged`：当可用资源列表发生变化时，服务器是否会发送通知。
-- `subscribe`：服务器是否支持对通过订阅/监听请求的资源使用 `resourceSubscriptions` 过滤器时的资源特定更新通知。
+- `listChanged`：可用资源或资源模板列表发生变化时，服务器是否发出通知。
+- `subscribe`：服务器是否通过 `subscriptions/listen` 为 `resourceSubscriptions` 过滤器请求的资源提供逐资源的更新通知。
 
 服务器可以独立地声明其中任一特性，也可以同时声明，或者都不声明。
 
-不支持 `listChanged` 或 `subscribe` 的服务器可以省略它：
+既不支持 `listChanged` 也不支持 `subscribe` 的服务器可以省略两个字段：
 
 ```json
 {
@@ -113,6 +108,8 @@ MCP 中的资源设计为 **应用驱动** 的，由宿主应用程序根据其�
 }
 ```
 
+<a id="reading-resources" />
+
 ### 读取资源
 
 要检索资源内容，客户端发送 `resources/read` 请求。此操作支持 [缓存](/specification/draft/server/utilities/caching)。
@@ -155,7 +152,7 @@ MCP 中的资源设计为 **应用驱动** 的，由宿主应用程序根据其�
 
 Servers **MAY** also respond to `resources/read` with an [`InputRequiredResult`](/specification/draft/basic/patterns/mrtr#inputrequiredresult) to indicate that additional input is needed before the resource can be read. This follows the [multi round-trip requests](/specification/draft/basic/patterns/mrtr#multi-round-trip-requests) mechanism. When retrying the request, clients include `inputResponses` and, if provided by the server, `requestState` in the request parameters.
 
-或者，如果 `uri` 的 scheme 是 `https://`，客户端可以直接从 Web 获取该资源。有关更多信息，请参见 [常见 URI 方案部分](#https%3A%2F%2F)。
+如果 `uri` 使用 `https://` 方案，客户端也可以直接从 Web 获取资源。详见[常见 URI 方案](#https//)。
 
 ### 资源模板
 
@@ -205,16 +202,25 @@ Servers **MAY** also respond to `resources/read` with an [`InputRequiredResult`]
 }
 ```
 
+<a id="list-changed-notification" />
+
 ### 列表变更通知
 
-当可用资源列表变更时，声明了 `listChanged` 能力的服务器 **应该** 发送通知：
+可用资源或资源模板列表变化时，声明了 `listChanged` 能力的服务器**应**向已打开 [`subscriptions/listen`][subscriptions] 流并设置 `resourcesListChanged: true` 的客户端发送通知：
 
 ```json
 {
   "jsonrpc": "2.0",
-  "method": "notifications/resources/list_changed"
+  "method": "notifications/resources/list_changed",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/subscriptionId": "listen-1"
+    }
+  }
 }
 ```
+
+<a id="subscriptions" />
 
 ### 订阅
 
@@ -277,7 +283,22 @@ sequenceDiagram
 - `description`：可选的描述
 - `icons`：可选的图标数组，用于在用户界面中显示
 - `mimeType`：可选的 MIME 类型
+- `annotations`：可选的[注解](#annotations)
 - `size`：可选的大小（字节）
+
+<a id="resource-template" />
+
+### 资源模板
+
+资源模板定义包括：
+
+- `uriTemplate`：用于构造资源 URI 的 [URI 模板](https://datatracker.ietf.org/doc/html/rfc6570)
+- `name`：资源模板的名称。
+- `title`：可选的资源模板名称，用于向用户展示。
+- `description`：可选的描述
+- `icons`：可选的图标数组，用于在用户界面中显示
+- `mimeType`：可选的 MIME 类型，仅当与模板匹配的所有资源均为同一种类型时才包含
+- `annotations`：可选的[注解](#annotations)
 
 ### 资源内容
 
@@ -302,6 +323,8 @@ sequenceDiagram
   "blob": "base64 编码的数据"
 }
 ```
+
+<a id="annotations" />
 
 ### 注解
 
@@ -333,6 +356,8 @@ sequenceDiagram
 - 优先确定哪些资源包含在上下文中
 - 显示修改时间或按最近程度排序
 
+<a id="common-uri-schemes" />
+
 ## 常见 URI 方案
 
 协议定义了几种标准 URI 方案。此列表并非详尽无遗&mdash;实现始终可以自由使用额外的自定义 URI 方案。
@@ -357,7 +382,9 @@ Git 版本控制集成。
 
 ### 自定义 URI 方案
 
-自定义 URI 方案 **必须** 符合 [RFC3986](https://datatracker.ietf.org/doc/html/rfc3986)，同时考虑上述指导。
+自定义 URI 方案**必须**符合 [RFC3986](https://datatracker.ietf.org/doc/html/rfc3986)，并遵循以上指导。
+
+<a id="error-handling" />
 
 ## 错误处理
 

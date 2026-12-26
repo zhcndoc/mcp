@@ -10,15 +10,8 @@ description: 调试模型上下文协议（MCP）集成的综合指南
 
 MCP 提供了多个不同层级的调试工具：
 
-1. **[MCP Inspector](/docs/2026-07-28/tools/inspector)**：交互式、与传输无关的
-   测试 UI。可连接到 stdio 或 Streamable HTTP 服务器，调用
-   [tools](/specification/latest/server/tools)、[prompts](/specification/latest/server/prompts) 和
-   [resources](/specification/latest/server/resources)，并查看
-   通知流。这应该是你的首选工具。
-2. **服务器日志记录**：以结构化日志形式输出到 stderr（stdio 传输）或通过
-   [OpenTelemetry](https://opentelemetry.io/)（所有传输方式）。
-   协议中的 [Logging](/specification/2026-07-28/server/utilities/logging)
-   （`notifications/message`）自协议版本 `2026-07-28` 起已弃用。
+1. **[MCP Inspector](/docs/2026-07-28/tools/inspector)**：与传输方式无关的交互式测试界面。连接 stdio 或 Streamable HTTP 服务器，调用[工具](/specification/2026-07-28/server/tools)、[提示词](/specification/2026-07-28/server/prompts)及[资源](/specification/2026-07-28/server/resources)，并查看通知流。建议先从这里开始排查。
+2. **服务器日志**：将结构化日志写到 stderr（stdio 传输），或通过 [OpenTelemetry](https://opentelemetry.io/) 记录（所有传输）。协议日志（`notifications/message`）自协议版本 `2026-07-28` 起[弃用](/specification/2026-07-28/deprecated)。
 3. **客户端开发者工具**：大多数 MCP 客户端都会公开日志和连接
    状态。下面的 [在 Claude Desktop 中调试](#debugging-in-claude-desktop)
    是一个示例，或者查阅你所用客户端的文档。
@@ -41,13 +34,7 @@ MCP 提供了多个不同层级的调试工具：
 对于使用
 [Streamable HTTP 传输](/specification/2026-07-28/basic/transports/streamable-http) 的服务器，stderr 不会被客户端捕获。请使用你自己的服务器端日志聚合工具或 [OpenTelemetry](https://opentelemetry.io/) 记录日志，并使用标准 HTTP 工具（curl、浏览器 DevTools 的 Network 面板）来检查请求和 SSE 流。
 
-<Warning>
-
-下面的 `notifications/message` 机制自协议版本 `2026-07-28` 起已被弃用。在弃用窗口期间它仍然可用。
-
-</Warning>
-
-对于所有[传输](/specification/latest/basic/transports)，请记录服务器运行时所执行的操作：
+对于所有[传输方式](/specification/2026-07-28/basic/transports)，都应记录服务器运行时的行为。例如，可以写入 stderr：
 
 <CodeGroup>
 
@@ -69,19 +56,27 @@ async def fetch_report(report_id: str) -> str:
 ```
 
 ```typescript TypeScript
-await server.sendLoggingMessage({
-  level: "info",
-  data: "服务器已成功启动",
-});
+import { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+
+const server = new McpServer({ name: "reports", version: "1.0.0" });
+
+server.registerTool(
+  "fetch_report",
+  {
+    description: "Fetch a report by id.",
+    inputSchema: z.object({ reportId: z.string() }),
+  },
+  async ({ reportId }) => {
+    console.error(`Fetching report ${reportId}`);
+    return {
+      content: [{ type: "text", text: `Report ${reportId} is ready.` }],
+    };
+  },
+);
 ```
 
 </CodeGroup>
-
-MCP 定义了八个
-[RFC 5424 严重性级别](/specification/latest/server/utilities/logging#log-levels)
-（`debug` 到 `emergency`）。客户端通过在请求的 `_meta` 中设置
-[`io.modelcontextprotocol/logLevel`](/specification/2026-07-28/server/utilities/logging#per-request-log-level)
-字段，按请求选择接收日志消息。对于省略此字段的请求，服务器不得发送 `notifications/message`。
 
 应记录的重要事件包括：
 
@@ -120,7 +115,7 @@ MCP 定义了八个
       "command": "npx",
       "args": [
         "-y",
-        "@modelcontextprotocol/server-filesystem",
+        "@modelcontextprotocol/server-filesystem@2.4.1",
         "/Users/username/data"
       ]
     }
@@ -187,18 +182,7 @@ MCP 定义了八个
    服务器支持哪些协议版本。`UnsupportedProtocolVersionError`
    （`-32022`）会在其 `data` 字段中列出服务器支持的
    版本
-5. 检查
-   [每个请求的 `_meta` 字段](/specification/2026-07-28/basic/index#meta)：
-   每个请求都必须携带 `io.modelcontextprotocol/protocolVersion` 和
-   `io.modelcontextprotocol/clientCapabilities`，客户端也应当包含
-   `io.modelcontextprotocol/clientInfo`。缺少任一
-   必需字段的请求都会被以错误 `-32602`（无效参数）拒绝，这与许多其他格式错误输入返回的代码相同。如果服务器需要
-   请求的 `clientCapabilities` 未声明的某项能力，例如
-   [elicitation](/specification/2026-07-28/client/elicitation)，它会返回
-   `MissingRequiredClientCapabilityError`（`-32021`），并指出缺少的
-   能力。检查请求的 `_meta` 和
-   [`server/discover`](/specification/2026-07-28/server/discover) 响应，
-   以验证双方是否声明了你期望的内容
+5. 检查[逐请求的 `_meta` 字段](/specification/2026-07-28/basic/index#_meta)。每个请求必须携带 `io.modelcontextprotocol/protocolVersion` 和 `io.modelcontextprotocol/clientCapabilities`，客户端还应包含 `io.modelcontextprotocol/clientInfo`。缺少任一必需字段的请求会被拒绝，错误为 `-32602`（Invalid params），与许多其他输入格式错误相同。如果服务器需要请求的 `clientCapabilities` 未声明的能力（例如[引导获取](/specification/2026-07-28/client/elicitation)），它会返回 `MissingRequiredClientCapabilityError`（`-32021`），并指出缺少的能力。查看请求的 `_meta` 和 [`server/discover`](/specification/2026-07-28/server/discover) 响应，确认双方的声明与预期一致
 
 <a id="debugging-in-claude-desktop" />
 ## 在 Claude Desktop 中进行调试
@@ -222,6 +206,7 @@ macOS、Windows 和 Linux 上使用。
 - macOS：`~/Library/Logs/Claude`
 - Windows：`%APPDATA%\Claude\logs`
 - Linux：`~/.config/Claude/logs`
+
 <CodeGroup>
 
 ```bash macOS

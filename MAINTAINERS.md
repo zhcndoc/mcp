@@ -3,7 +3,7 @@
 
 本文档列出了 Model Context Protocol 项目当前的维护者。
 
-**最后更新：** 2026 年 10 月 1 日
+**最近更新**：2026 年 12 月 14 日
 
 <a id="lead-maintainers" />
 ## 主要维护者
@@ -26,8 +26,22 @@
 
 - [Justin Spahr-Summers](https://github.com/jspahrsummers)（共同发明者、名誉首席维护者）
 - [Basil Hosmer](https://github.com/bhosmer-ant)（名誉核心维护者）
+- [Inna Harper](https://github.com/ihrpr)（荣誉核心维护者）
+- [Jerome Swannack](https://github.com/jerome3o)（荣誉维护者）
 - [Che Liu](https://github.com/pwwpche)（名誉核心维护者）
 - [Nick Aldridge](https://github.com/000-000-000-000-000)（名誉核心维护者）
+
+## 发布负责人
+
+每次规范发布都会指定一名主要负责人和一名副负责人。副负责人会成为下一次发布的主要负责人。详见[贡献者晋升路径](https://modelcontextprotocol.io/community/contributor-ladder#release-managers)。
+
+### 2027-03-30 版本
+
+对于本次首次采用此流程的发布，由两名[首席维护者](https://modelcontextprotocol.io/community/contributor-ladder#lead-maintainer)共同担任主要发布负责人。
+
+- [David Soria Parra](https://github.com/dsp-ant)（主要负责人）
+- [Den Delimarsky](https://github.com/localden)（主要负责人）
+- [Luca Chang](https://github.com/LucaButBoring)（副负责人）
 
 <a id="sdk-maintainers" />
 ## SDK 维护者
@@ -48,9 +62,17 @@
 
 ### Swift SDK
 
-- [马特·兹穆达](https://github.com/mattt)
+- [Akhil Choran Balan](https://github.com/akhilcb)
+- [Andrey Velichkevich](https://github.com/andreyvelich)
+- [Can Arik](https://github.com/canarik)
+- [Jean-Matthieu Schaffhauser](https://github.com/jeanmatthieu)
+- [Varun Kumar](https://github.com/varun06)
+
+#### Swift SDK 荣誉维护者
+
 - [卡尔·皮斯利](https://github.com/carlpeaslee)
 - [马克西姆·莫瓦](https://github.com/movetz)
+- [Mattt Zmuda](https://github.com/mattt)
 - [史蒂芬·塔伦特](https://github.com/stallent)
 
 ### Go SDK
@@ -65,7 +87,7 @@
 - [史蒂芬·霍尔特](https://github.com/halter73)
 - [迈克·奇斯特勒](https://github.com/mikekistler)
 - [登·德利马斯基](https://github.com/dend)
-- [埃里克·沙帕利斯](https://github.com/eiriksarpalis)
+- [埃里克·沙帕利斯](https://github.com/eiriktsarpalis)
 - [史蒂芬·托布](https://github.com/stephentoub)
 
 ### Kotlin SDK
@@ -80,15 +102,12 @@
 
 ### Python SDK
 
-- [伊娜·哈珀](https://github.com/ihrpr)
-- [杰罗姆·斯万纳克](https://github.com/jerome3o)
 - [马塞洛·特里莱辛斯基](https://github.com/Kludex)
 - [马克斯·伊斯贝](https://github.com/maxisbey)
 - [菲利克斯·温伯格](https://github.com/felixweinberger)
 
 ### TypeScript SDK
 
-- [伊娜·哈珀](https://github.com/ihrpr)
 - [菲利克斯·温伯格](https://github.com/felixweinberger)
 - [奥利维尔·查菲克](https://github.com/ochafik)
 - [康斯坦丁·康斯坦丁诺夫](https://github.com/KKonstantinov)
@@ -119,7 +138,6 @@
 
 - [格伦·马德恩](https://github.com/geelen)
 
-<a id="inspector" />
 ### Inspector
 
 - [悬崖大厅](https://github.com/cliffhall)
@@ -231,7 +249,6 @@
 
 - [彼得·亚历山大](https://github.com/poita)
 - [张卢卡](https://github.com/LucaButBoring)
-- [伊娜·哈珀](https://github.com/ihrpr)
 
 <a id="mcp-apps-working-group" />
 ### MCP 应用工作组
@@ -259,4 +276,4 @@
 <a id="about-this-document" />
 ## 关于本文档
 
-本文档由 MCP 维护者更新，反映当前的治理结构。有关 MCP 治理的更多信息，请参阅我们的[治理文档](https://modelcontextprotocol.org/community/governance)。
+本文档由 MCP 维护者更新，反映当前的治理结构。有关 MCP 治理的更多信息，请参阅我们的[治理文档](https://modelcontextprotocol.io/community/governance)。

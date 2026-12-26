@@ -21,16 +21,15 @@ MCP 使用 JSON-RPC 编码消息。JSON-RPC 消息**必须**使用 UTF-8 编码�
 
 ## 请求元数据
 
-All protocol metadata travels in the message body: every request carries its
-protocol version and client capabilities in
-[`_meta.io.modelcontextprotocol/*`](/specification/draft/basic/index#meta)
-fields.
+所有协议元数据都通过消息体传输。每个请求在 [`_meta.io.modelcontextprotocol/*`](/specification/draft/basic/index#_meta) 字段中传递协议版本及客户端能力。
 
 绑定**可以**另外将选定的消息体字段镜像到信封元数据中。Streamable HTTP 传输会将它们镜像到[HTTP 标头](/specification/draft/basic/transports/streamable-http#request-metadata)中，以便中间件在不解析消息体的情况下路由和检查请求。消息体仍然是事实来源；镜像元数据的绑定会定义如何拒绝不匹配。
 
 ## 取消
 
 每种绑定都定义了客户端如何放弃一个进行中的请求：在 stdio 上，客户端发送 `notifications/cancelled` 通知；在 Streamable HTTP 上，则关闭该请求的响应流。协议层面的规则在任何地方都相同；参见[取消](/specification/draft/basic/patterns/cancellation)。
+
+<a id="custom-transports" />
 
 ## 自定义传输
 

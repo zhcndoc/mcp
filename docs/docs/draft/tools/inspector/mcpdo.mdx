@@ -5,7 +5,7 @@ description: 连接 MCP 服务器一次，然后针对命名连接运行多条�
 
 `mcpdo` 是随 `@modelcontextprotocol/inspector` 软件包与 `mcp-inspector` 一起发布的**实验性**命令行客户端。[CLI 客户端](/docs/draft/tools/inspector/cli)会连接服务器、运行一次 `--method` 后断开，而 `mcpdo` 会**连接一次**并保持连接打开，因此你可以从任意 shell 针对同一连接运行多条命令，就像 `ssh-agent` 会持续加载密钥一样。
 
-|                              | `mcp-inspector --cli`                | `mcpdo`                                                                                                   |
+|               | `mcp-inspector --cli`                | `mcpdo`                                                                                                   |
 | ------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------- |
 | **生命周期**  | 连接、运行一个 `--method`、断开      | 连接一次，运行多条命令                                                                                    |
 | **状态**      | 运行之间没有状态                     | 由守护进程持有命名连接                                                                                        |
@@ -40,6 +40,12 @@ mcpdo @my-server resources/read file:///tmp/notes.txt
 mcpdo connections/list                        # 当前打开的连接
 mcpdo disconnect my-server
 ```
+
+<a id="passing-arguments" />
+
+### 传递参数
+
+`tools/call` 接受位置参数 `key:=value`、`--tool-arg key=value` 键值对、一个内联 JSON 对象，或 `--tool-args-json`。每次调用只能选一种写法。`key:=value` 与 `--tool-arg` 的值根据工具的输入模式定型，与 [CLI](/docs/draft/tools/inspector/cli#passing-arguments) 一样。类型声明为 `"type": "string"` 的属性收到原样文本（`zip:=10001` 发送 `"10001"`）；类型为 `number`、`integer`、`boolean`、`object` 或 `array` 的属性按 JSON 解析，若值与类型不符，则报告用法错误并指出该键。内联 JSON 对象与 `--tool-args-json` 会原样发送。
 
 `mcpdo help` 或 `mcpdo <command> --help` 会打印权威的完整命令和标志列表。
 
@@ -83,7 +89,7 @@ mcpdo --conn my-server tools/list
 
 一个连接一次只运行**一个调用**。其他 shell 中针对它的命令会排在正在执行的调用之后；如果调用停在[elicitation](#elicitation)上，该连接在回答前会拒绝新调用。长调用不会阻塞其他连接。
 
-`tools/call` 还接受一次性 CLI 的 `--load` 系列（`--load`、`--load-concurrency`、`--load-connections`、`--load-duration`、`--load-requests`、`--load-rate`、`--load-max-error-rate`、 `--load-max-p99`），具有相同的默认值和相同的摘要，在守护程序内针对连接运行（请参阅 [CI 门](/docs/draft/tools/inspector/cli#ci-gates)）。 `--load-connections` 仅使用存储的凭据打开其额外会话。连接上的后续命令将等待运行结束。
+`tools/call --load` 通过连接对一个工具进行负载测试。参阅[负载测试](#load-testing)。
 
 <a id="tasks" />
 ## 任务
@@ -96,27 +102,63 @@ mcpdo @my-server tools/call --task start_job size:=large   # task-augmented call
 
 如果任务进入 `input_required`，其问题会像其他[elicitation](#elicitation)一样处理。
 
+<a id="events" />
+
+## 事件
+
+[事件扩展](/extensions/events/overview)（`io.modelcontextprotocol/events`）仅定义于 2026-07-28 及更高版本的协议，因此请用 `--era modern`（或配置了 `protocolEra: "modern"` 的目录条目）连接。在旧协议连接上，或当服务器未声明此扩展时，所有 `events/*` 命令都会以 `events_unsupported` 失败，不会发送请求。
+
+```bash
+mcpdo @my-server events/list                                       # event types, every page
+mcpdo @my-server events/poll deploy.completed region:=us-west1 --cursor cur_3
+mcpdo @my-server events/stream incident.created                    # push; Ctrl+C to stop
+```
+
+- `events/list` 会在 `excluded` 中列出所有因无效的 `x-mcp-header` 注解而被省略的类型。
+- `events/poll <name> [key:=value…]`（或 `--event-name` / `--event-arg`）仅执行**一次**轮询。输出事件实例与 `cursor`，供下次随 `--cursor` 传回。没有 `--cursor` 时，从当前时间开始轮询。
+- `events/stream <name> [key:=value…]` 在连接上打开推送订阅，按消息逐行写出（`subscribed`、`active`、`event`、`gap`、`error`、`reconnect`），直到按下 Ctrl+C。每条 `event` 会说明载荷是否符合事件类型的模式（`valid`、`invalid` 且带 `payloadError`，或 `unchecked`）。如果服务器结束订阅，最后一行是 `terminated` 并包含原因，命令随后退出，因此脚本读取到 EOF 就能发现订阅结束。`--cursor` 可从指定位置恢复流。
+
+从上一游标重新连接、按 `eventId` 去重及验证载荷，均由 TUI 和网页客户端共用的订阅引擎处理。载荷不受信任，只以 JSON 形式打印。
+
+<a id="load-testing" />
+
+## 负载测试
+
+`tools/call --load` 使用单次调用 CLI 的负载模式对已打开的连接进行测试，采用相同的标志、默认值、阈值和摘要字段。
+
+```bash
+# 20 calls in flight for 30 seconds
+mcpdo @my-server tools/call search query:=mcp --load --load-concurrency 20 --load-duration 30
+```
+
+测试在守护进程内运行，因此同一连接上的后续命令须等待。Ctrl+C 会取消在途调用，无摘要输出。[负载测试](/docs/draft/tools/inspector/load-testing#on-an-mcpdo-connection)介绍了测试在守护进程连接上的行为，及各标志和字段。
+
 <a id="output" />
 ## 输出
 
 | 标志                      | 输出                                                                                 |
-| ------------------------- | ------------------------------------------------------------------------------------ |
+| ------------------------- | ---------------------------------------------------------------------------------- |
 | `--format text`（默认）   | 便于人类阅读；在 TTY 上使用 ANSI 样式，除非设置了 `--plain` 或 `NO_COLOR`。            |
 | `--format json`           | 美化后的负载，不包含 `{ result }` 信封，适合脚本和代理。                              |
 
 全局标志包括 `--format`、`--plain`、`--connection` / `--conn`、`--catalog` / `--config` 和 `--stored-auth-only`。它们可以位于子命令之前或之后，但必须位于任意 `--` 之前。`@name` 简写必须位于子命令之前。
 
-绑定终端的文本（结果、elicitation 提示和守护进程错误）会移除控制字符，因此服务器无法改写你的终端。`--format json` 保持原样。
+服务器控制的文本可在终端安全显示。对便于阅读的输出（结果、引导获取提示或守护进程错误），控制字符会替换为可见符号（ESC 显示为 `␛`）。`--format json` 则转义为 `\uXXXX`，从而阻止服务器重写终端，并保留解析结果中的原始值。
+
+失败时，`mcpdo` 向 stderr 写入单行 JSON 错误封装，采用与[单次调用 CLI](/docs/draft/tools/inspector/cli#exit-codes-and-error-envelopes)相同的退出码和 `code` 名称。
 
 <a id="authorization" />
 ## 授权
 
 `mcpdo` 与其他 Inspector 客户端共享 `oauth.json` 和机密信息存储，因此已经在其他位置授权过的服务器无需再次提示即可连接。OAuth 在**连接时**运行。会话中途的升级授权由一次性 CLI 处理，`mcpdo` 不处理。
 
-| Command                                                        | Effect                                                                                                                                                                                                                                                                                                                              |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Command                                                        | Effect                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `mcpdo connect <name> --relogin` (`-r`)                        | 在连接之前清除该服务器存储的令牌（仅限 HTTP/SSE），以便在服务器需要身份验证时重新登录。                                                                                                                                                                                                              |
 | `mcpdo disconnect <name> --clear-auth` (`-c`)                  | 关闭连接**并**清除其存储的令牌，以便下一个 `connect` 重新登录。                                                                                                                                                                                                                                         |
+| `mcpdo connect <name> --oauth-debug` | 按照 CLI 的 [`[oauth]` 跟踪格式](/docs/draft/tools/inspector/cli#authorization-in-scripts)向 stderr 输出每个 OAuth 步骤，并对令牌、授权码和密钥打码。随后在守护进程建立连接前于前台登录，因此即使没有 TTY 也会阻塞。只跟踪 `connect`，守护进程稍后执行的刷新不会被跟踪。 |
+| `mcpdo connect <name> --dpop` | 在此连接上使用 [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) 将服务器令牌限定到发送者。目录条目的 `oauth.dpop: true` 已可启用该功能，对于临时目标则须指定该标志。企业托管授权也适用。 |
+| `mcpdo auth/show <url-or-name>` | 概述已保存的访问令牌，不输出令牌本身。对于 JWT，会显示解码后的声明（签发者、受众、主体、客户端、作用域、相对当前时间的签发和到期时间，**不**验证签名）；对于不透明令牌，会显示令牌响应中的 `scope` 和 `expires_in`。 |
 | `mcpdo auth/list`                                              | 存储的凭据，每个凭据都用其“已知”的目录或连接名称进行注释，并且当打开的连接保存它时为 `● live`。                                                                                                                                                                                            |
 | `mcpdo auth/clear <url-or-name>`                               | 通过存储 URL 或友好名称清除一项存储的凭据。 `--all --yes` 清除每一项。                                                                                                                                                                                                                                         |
 | `mcpdo auth/ema-login` / `auth/ema-status` / `auth/ema-logout` | 企业管理的授权：登录 IdP 一次，然后静默连接到 EMA 服务器。 `mcpdo connect <name> --ema` 将目录条目视为该连接的企业管理，并覆盖其 `oauth.enterpriseManaged`。它需要条目的 OAuth 客户端 ID 和密钥，因此不能与临时目标一起使用。 |
@@ -151,14 +193,14 @@ mcpdo elicitation/respond <elicitationId> --cancel         # 两种模式均可
 ## 守护进程
 
 | 命令                       | 作用                                                                 |
-| -------------------------- | -------------------------------------------------------------------- |
+| ------------------------- | -------------------------------------------------------------------- |
 | `mcpdo daemon status`      | 显示守护进程是否运行、其连接以及空闲倒计时。                         |
 | `mcpdo daemon stop`        | 关闭每个连接并停止守护进程。                                         |
 | `eval "$(mcpdo private)"` | 让当前 shell 使用自己的守护进程和连接。                              |
 
 默认情况下，你运行 `mcpdo` 的每个 shell 都共享一个守护进程，因此在一个终端打开的连接可以在另一个终端使用。`mcpdo private` 会导出 `MCP_INSPECTOR_DAEMON_DIR` 和 `MCP_INSPECTOR_DAEMON_TOKEN`，让当前 shell 获得独立的守护进程。这样可以隔离连接，但不能阻止以你的身份运行的其他进程访问它。
 
-守护进程会在最后一个连接关闭约一分钟后退出。升级软件包后，升级前启动的守护进程会继续运行旧代码直到退出，因此升级软件包后请运行 `mcpdo daemon stop`。
+守护进程在最后一条连接关闭后约一分钟退出。发送前，`mcpdo` 会验证守护进程持有守护进程令牌，确保连接到其套接字或管道的冒充者收不到信息。它也会比较版本，如果守护进程来自其他版本的软件包，就以 `daemon_version_mismatch` 拒绝。升级后运行 `mcpdo daemon stop`，下一条命令会启动新的守护进程。早于令牌检查机制的版本会以 `daemon_unverified` 失败，`mcpdo daemon stop` 也不能访问它；可使用 `pkill mcpdod` 结束它（Windows 上使用任务管理器）。
 
 <a id="isolating-untrusted-stdio-servers" />
 ## 隔离不受信任的 stdio 服务器
@@ -179,7 +221,7 @@ mcpdo connect @sandboxed -- docker run -i --rm --network none -v "$PWD:/work:ro"
 `mcpdo` 读取与其他客户端相同的目录、存储和机密信息存储变量（参阅[环境变量](/docs/draft/tools/inspector/configuration#environment-variables)），以及以下变量：
 
 | 变量                         | 作用                                                                                                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `MCP_INSPECTOR_DAEMON_DIR`   | 保存守护进程 socket、锁、令牌和日志的目录。设置 `MCP_STORAGE_DIR` 时默认为该目录，否则为 `~/.mcp-inspector`。由 `mcpdo private` 设置。                              |
 | `MCP_INSPECTOR_DAEMON_TOKEN` | 发送给守护进程或用于启动守护进程的 IPC 令牌。未设置时，启动守护进程的 `mcpdo` 命令会生成令牌，守护进程将其发布到 `mcpdod.token`。由 `mcpdo private` 设置。 |
 | `MCP_ALLOW_DEFAULT_CONNECTION` | `1` 允许没有 `@name` / `--connection` 的命令在 stdin 不是 TTY 时使用最近使用的连接。                                                                              |

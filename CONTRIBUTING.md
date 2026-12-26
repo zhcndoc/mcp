@@ -156,13 +156,12 @@ SDK 错误属于各自的 SDK 存储库。
 还不是会员，请参阅
 [更改规范或文档](https://modelcontextprotocol.io/community/contributing#change-the-specification-or-docs)
 了解如何从您的分支获取修复或打开拉取请求。
-1. 与相关人员讨论您的改变
-   [工作组](https://modelcontextprotocol.io/community/working-interest-groups)并获得批准
+1. 首先确认你的变更是否需要工作组批准。错误修复、说明澄清、编辑调整、现有功能的新示例、不改变行为的模式修复以及测试，可通过普通拉取请求提交。[需要 SEP 的变更](https://modelcontextprotocol.io/community/sep-guidelines#when-you-need-a-sep)应遵循[规范提案指南](#specification-proposal-guidelines)
 2. 检查您是否是 `modelcontextprotocol` 组织的成员，如
    [会员](https://modelcontextprotocol.io/community/contributor-ladder#member) 贡献者阶梯上的角色
 3. 将您的更改推送到您的 fork
 4. 针对主存储库打开拉取请求并遵循拉取请求模板
-5. 对于 SEP，通过 [voting.modelcontextprotocol.io](https://voting.modelcontextprotocol.io) 与核心维护者安排审核
+5. 对于 SEP，工作组负责人或担任支持方的核心维护者会在提案就绪时提交至 [SEP 审查队列](https://voting.modelcontextprotocol.io/p/seps)，见 [SEP 工作流程](https://modelcontextprotocol.io/community/sep-guidelines#workflow)
 
 <a id="pull-request-titles" />
 ### 拉取请求标题
@@ -187,17 +186,14 @@ PR 描述中的提案。 SEP 范围使用不带前导的正数
 标记破坏更改为 `!`，例如 `feat(spec)!: remove the legacy transport`，
 并在 PR 描述中的 `BREAKING CHANGE:` 段落中对其进行解释。
 
-`PR title` 检查在标题编辑时重新运行，并在推出期间提供建议。
+编辑标题后，`PR title` 检查会重新运行。拉取请求合并前必须通过此检查。分支上的各个提交无需符合该格式，也无需重写。压缩合并时，请使用经过检查的标题，并在正文中保留披露信息和共同作者尾注。
 
-单独的分支提交不需要这种格式或重写。当南瓜合并时，
-使用检查过的标题并在正文中保留披露内容和共同作者预告片。
 
 <a id="ai-contributions" />
 ## 人工智能贡献
 
-如果您使用任何类型的人工智能辅助来为模型上下文协议做出贡献，它必须是
-在拉取请求或问题中披露。完整政策请参见 [AI_POLICY.md](AI_POLICY.md)，
-包括披露预期以及我们对人工智能辅助贡献的期望。
+如果在为模型上下文协议做贡献时使用了任何形式的 AI 辅助，必须予以披露。完整政策见 [AI 贡献政策](https://modelcontextprotocol.io/community/ai-policy)，其中包含披露要求和审查 AI 辅助贡献时关注的事项。
+
 
 <a id="license" />
 ## 许可证

@@ -5,10 +5,7 @@ title: 日志
 <div id="enable-section-numbers" />
 
 <Warning>
-  **已弃用**：自协议版本
-  `2026-07-28`
-  ([SEP-2577](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2577)) 起，Logging 功能已被弃用。
-  根据[功能生命周期政策](/community/feature-lifecycle)，在本次修订发布后至少十二个月内，它仍保留在规范中，之后才会符合移除条件。新的实现 **不应该** 采用它；现有实现 **应该** 迁移到将日志记录到 `stderr`（适用于 stdio 传输），或迁移到 [OpenTelemetry](https://opentelemetry.io/)（适用于结构化可观测性）。参见[已弃用功能注册表](/specification/draft/deprecated)。
+  **已弃用**：日志记录功能自协议版本 `2026-07-28` 起弃用（[SEP-2577](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2577)）。按[功能生命周期政策](/community/feature-lifecycle)，该功能在该修订版发布后至少保留十二个月，之后才可移除。新实现**不应**采用它，现有实现**应**迁移到将 stdio 日志写入 `stderr`，或通过 [OpenTelemetry](https://opentelemetry.io/) 实现结构化的可观测性。参阅[已弃用功能名录](/specification/draft/deprecated)。
 </Warning>
 
 Model Context Protocol（MCP）为服务器向客户端发送结构化日志消息提供了一种标准化方式。客户端通过 `_meta` 按请求控制日志详细程度，而服务器会发送包含严重性级别、可选记录器名称以及任意可 JSON 序列化数据的通知。
@@ -29,12 +26,14 @@ Model Context Protocol（MCP）为服务器向客户端发送结构化日志消�
 }
 ```
 
+<a id="log-levels" />
+
 ## 日志级别
 
 协议遵循 [RFC 5424](https://datatracker.ietf.org/doc/html/rfc5424#section-6.2.1) 中指定的标准 syslog 严重性级别：
 
 | 级别      | 描述             | 示例用例             |
-| --------- | ---------------- | -------------------- |
+| --------- | -------------------------------- | -------------------------- |
 | debug     | 详细调试信息     | 函数入口/出口点      |
 | info      | 一般信息消息     | 操作进度更新         |
 | notice    | 正常但显著的事件 | 配置更改             |
@@ -83,7 +82,7 @@ Model Context Protocol（MCP）为服务器向客户端发送结构化日志消�
 
 ## 错误处理
 
-如果请求的 `_meta` 中携带的 `io.modelcontextprotocol/logLevel` 值不是可识别的 [日志级别](#日志级别)，服务器 **应该** 使用标准 JSON-RPC 错误拒绝该请求：
+如果请求的 `_meta` 中携带的 `io.modelcontextprotocol/logLevel` 值不是可识别的 [日志级别](#log-levels)，服务器 **应该** 使用标准 JSON-RPC 错误拒绝该请求：
 
 - 无效日志级别：`-32602`（Invalid params）
 - 内部错误：`-32603`（Internal error）

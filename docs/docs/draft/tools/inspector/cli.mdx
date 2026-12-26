@@ -33,6 +33,8 @@ mcp-inspector --cli --config ./mcp.json --server myserver --method tools/list
 
 当服务器来自文件时，其每个服务器的设置（请求头、超时、OAuth、[协议时代](/docs/draft/tools/inspector/protocol-eras)和根目录）会应用于连接，解析方式与 TUI 和 Web 客户端完全一致。`--header` 标志会覆盖该次运行中文件中的请求头，同时保留其超时和 OAuth 设置。
 
+仅在本次运行没有临时目标且未指定 `--config` 文件时，`MCP_CATALOG_PATH` 才指定默认目录。因此，即使在 shell 中导出了它，也仍然可以用临时目标或 `--config` 进行单次调用。
+
 后续示例会将你所使用的上述任一形式，以及其 `--transport` 或 `--config`/`--server` 标志，缩写为 `<server>`。
 
 <Note>
@@ -48,12 +50,12 @@ mcp-inspector --cli --config ./mcp.json --server myserver --method tools/list
 ## 方法
 
 | `--method`                 | 必需的附加参数                                             | 说明                                                                                   |
-| -------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `initialize`               | 无                                                          | 仅连接探测：`{serverInfo, protocolVersion, capabilities, instructions}`。              |
+| -------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `initialize` | 无 | 只建立连接的探测，输出 `serverInfo`、`protocolVersion`、`capabilities` 和 `instructions`。 |
 | `tools/list`               | 无                                                          | `--strict` 会将其 schema 可移植性检查转为门禁（请参阅[CI 门禁](#ci-gates)）。            |
-| `tools/call`               | `--tool-name`，以及可选的 `--tool-arg` / `--tool-args-json`  |                                                                                                                                                                                  |
+| `tools/call` | `--tool-name`，另可选 `--tool-arg` / `--tool-args-json` | `--load` 会重复调用该方法，参阅[负载测试](/docs/draft/tools/inspector/load-testing)。 |
 | `resources/list`           | 无                                                          |                                                                                                                                                                                  |
-| `resources/read`           | `--uri`                                                    |                                                                                                                                                                                  |
+| `resources/read`           | `--uri`                                                        |                                                                                                |
 | `resources/templates/list` | 无                                                          |                                                                                                                                                                                  |
 | `resources/directory/read` | `--uri`，以及可选的 `--cursor`                             | 一次读取一页；传回上一页的 `nextCursor`。                                                |
 | `prompts/list`             | 无                                                          |                                                                                                                                                                                  |
@@ -61,18 +63,31 @@ mcp-inspector --cli --config ./mcp.json --server myserver --method tools/list
 | `logging/setLevel`         | `--log-level`                                               | 仅适用于旧版；现代服务器会改为按请求选择加入。                                           |
 | `skills/list`              | 无                                                          | `--verify` 会检查返回的技能（请参阅[CI 门禁](#ci-gates)）。                              |
 | `skills/get`               | `--uri`                                                    | 同样支持 `--verify`。                                                                    |
+| `events/list` | 无 | 列出所有页面上的全部事件类型，参阅[事件](#events)。 |
+| `events/poll` | `--event-name`，另可选 `--event-arg` / `--cursor` | 对一种事件类型进行一次轮询。 |
 | `servers/list`             | 无                                                          | **不连接**任何对象即可读取目录。                                                         |
 | `servers/show`             | `--server`                                                 | 对单个条目执行相同操作。                                                                  |
 | `servers/add`              | `--server`，以及位置参数目标或 `--server-url`                | 在不连接的情况下写入目录（请参阅[编辑目录](#editing-the-catalog)）。                      |
 | `servers/edit`             | `--server`，以及要修改的内容                                | 同上。                                                                                   |
 | `servers/remove`           | `--server`                                                 | 同上。                                                                                   |
 
-仅限流或会话的方法（例如 `logging/tail`）会被拒绝，因为退出的进程无法保持流处于打开状态。
+仅适用于流或会话的方法（例如 `logging/tail` 和 `events/stream`）会被拒绝，因为退出的进程无法保持流打开。
+
+方法专用标志（`--tool-name`、`--uri`、`--cursor`、`--event-name`、`--log-level` 等）仅适用于接收它的方法。如果用于其他方法，会报告用法错误（退出码 `1`），并列出适用的方法。比如，`--cursor abc --method tools/list` 会报错，并非每次都返回第一页。
+
+如果为临时 stdio 目标传入了 CLI 未定义的标志，CLI 会将其转发给服务器命令。如果它看起来像拼错的 Inspector 选项，CLI 会在 stderr 提示（`warning: --tool-agr was passed to the server; did you mean --tool-arg?`），然后继续运行。
 
 <a id="passing-arguments" />
 ### 传递参数
 
-`--tool-arg` 接受 `key=value`，并在值可解析时通过 JSON 解析进行**强制类型转换**，因此 `count=1` 和 `zip=10001` 都会发送数字。无效 JSON（如 `zip=012` 或裸词）会作为字符串发送；随后字符串会转换为工具输入 schema 为该属性声明的类型，因此对数值型 `zip` 使用 `zip=012` 仍会发送 `12`：
+`--tool-arg` 接受 `key=value`，工具的输入模式决定每个值的类型：
+
+- 声明为 `"type": "string"` 的属性会收到原样文本：`zip=10001` 发送 `"10001"`，`version=1.10` 发送 `"1.10"`。
+- `number`、`integer`、`boolean`、`object` 或 `array` 类型的属性按 JSON 解析，因此 `count=1` 会发送 `1`，`options={"format":"json"}` 会发送对象。无法解析为对应类型时，会报告用法错误（退出码 `1`）并指出该键。
+- 模式未声明的键或使用联合类型的键，能解析成 JSON 时会按 JSON 解析，否则以文本发送。
+- `key=` 表示空字符串。对于字符串属性或未声明的属性，发送 `""`。若属性声明为非字符串类型，则视为用法错误。
+
+按 JSON 解析值时，会拒绝超出 ±2^53 的整数，避免静默舍入。若要以字符串发送，可将属性声明为字符串，或给值加引号（`id='"12345678901234567890"'`）。
 
 ```bash
 mcp-inspector --cli <server> --method tools/call --tool-name mytool \
@@ -86,6 +101,8 @@ mcp-inspector --cli <server> --method tools/call --tool-name mytool \
   --tool-args-json '{"zip":"10001"}'
 ```
 
+`--prompt-args` 同样接受 `key=value`，但提示词参数始终是字符串，因此会逐字发送每个值。`price=1.50` 会发送 `"1.50"`，`q=` 会发送 `""`。
+
 <a id="output" />
 ## 输出
 
@@ -94,6 +111,19 @@ mcp-inspector --cli <server> --method tools/call --tool-name mytool \
 ```bash
 mcp-inspector --cli <server> --method tools/list --format json | jq '.result.tools[].name'
 ```
+
+`-q` / `--quiet` 只保留运行结果，成功时向 stdout 输出载荷，失败时向 stderr 输出错误封装。不输出状态行、建议性警告或 stdio 服务器自己的 stderr，但仍会保留显式请求的内容（`--strict` 报告、`--oauth-debug` 跟踪），以及必须由用户回答的 OAuth 提示。如果静默运行失败且原因不明显，请不带 `--quiet` 重新运行。
+
+`--output <path>` 将结果写入文件，无需从 stdout 获取。`--output-format json`（默认）会以便于阅读的格式写入完整结果。`--output-format raw` 会写入各文本块的文本，或写入单个图像、音频或 blob 块解码后的字节，以便将图像工具的输出保存为可查看的文件。仅 `tools/call` 和 `resources/read` 支持原始格式。
+
+```bash
+mcp-inspector --cli <server> --method tools/call --tool-name render_chart \
+  --output chart.png --output-format raw
+```
+
+CLI 打印的所有服务器内容（工具和服务器名称、描述、结果、资源和错误信息）均可安全显示在终端。人类可读文本中的控制字符会替换为可见符号（ESC 显示为 `␛`），JSON 输出中则将其转义为 `\uXXXX`，以免服务器重写终端内容、设置剪贴板或伪造窗口标题，且不影响解析后的 JSON。
+
+`--completion bash|zsh|fish` 会打印 `mcp-inspector` 的 shell 补全脚本，随后退出，不建立连接。例如 `source <(mcp-inspector --cli --completion bash)`。升级后请重新生成补全脚本，以加入新的标志。
 
 <a id="probing-mcp-apps" />
 ## 探测 MCP 应用
@@ -119,25 +149,64 @@ CLI 无法渲染 App，因此默认不会在 `initialize` 时声明 MCP Apps 扩
   `tools/call --app-info` 的单工具输出。
 </Note>
 
+<a id="events" />
+
+## 事件
+
+[事件扩展](/extensions/events/overview)（`io.modelcontextprotocol/events`）仅适用于 2026-07-28 及以后的协议，因此需要 `--protocol-era modern`（或在目录条目中设置 `protocolEra: "modern"`）。如果服务器未声明该扩展，或使用的是旧协议连接，两种方法均会以退出码 `1` 和错误代码 `events_unsupported` 失败，不会发送请求。
+
+```bash
+# Every event type, across all pages
+mcp-inspector --cli https://example.com/mcp --protocol-era modern --method events/list
+
+# One poll: prints the events, the cursor to pass back next time,
+# hasMore (poll again now) and nextPollMs (when to poll next)
+mcp-inspector --cli https://example.com/mcp --protocol-era modern \
+  --method events/poll --event-name deploy.completed \
+  --event-arg region=us-west1 --cursor "$CURSOR"
+```
+
+`events/list` 在 `excluded` 下报告因 `x-mcp-header` 注解无效而省略的事件类型。`events/poll` 发出单次请求。可用脚本循环轮询，将每次结果的 `cursor` 作为 `--cursor` 传回。未提供 `--cursor` 时会从当前时间开始轮询，不返回此前发生的事件。`--event-arg` 的值可以解析为 JSON 时会解析，否则以原样文本发送。未知名称、被排除的类型及不提供轮询投递的类型都会触发用法错误（退出码 `1`）。
+
+推送投递（`events/stream`）需要长时间保持订阅，请使用 [`mcpdo events/stream`](/docs/draft/tools/inspector/mcpdo#events)。
+
+<a id="load-testing-a-tool" />
+
+## 对工具执行负载测试
+
+`--load` 并发、重复地调用一个工具，或按权重组合调用工具、资源与提示词，并输出延迟及错误率摘要。[负载测试](/docs/draft/tools/inspector/load-testing)介绍了所有标志、摘要字段、CI 阈值及其他运行模式。
+
+```bash
+# 20 calls in flight for 30 seconds; fail the job if p99 is above 250 ms
+mcp-inspector --cli <server> --method tools/call --tool-name search \
+  --tool-arg query=mcp --load --load-concurrency 20 --load-duration 30 --load-max-p99 250
+```
+
+运行完成后，无论错误率如何，默认都以 `0` 退出。如果已设置阈值或基线，超过限值时会以 `10` 退出。Ctrl+C 会打印已完成部分的摘要，并以 `130` 退出。
+
 <a id="exit-codes-and-error-envelopes" />
 ## 退出代码和错误信封
 
 每个非零退出代码都对应一个稳定的失败类别，因此调用方无需抓取文本即可根据_原因_进行分支处理：
 
 | 代码 | 含义                                                                                                                                                                                                          |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | Success.                                                                                                                                                                                                         |
-| `1`  | 使用或意外错误（包罗万象），包括不可读的秘密存储或 OAuth 状态文件。                                                                                                             |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`   | Success.                                                                                                                                                                                                                                                                                                                                                                                        |
+| `1` | 命令行被拒绝（`usage`，例如 `--tool-arg` 格式或类型错误、JSON 无效、标志缺失、未知、冲突，或 URL 方案不受支持），或遇到意外失败（`error`）。如果拒绝有更精确的代码，会保留该代码，例如无法读取密钥存储时为 `store_unavailable`，或返回 `events_unsupported`。 |
 | `2`  | 工具（`--app-info` 探针）上未找到 MCP 应用程序。                                                                                                                                                               |
-| `3`  | 服务器需要身份验证（HTTP 401/403，或 SDK 授权错误）。                                                                                                                                    |
+| `3` | 身份验证失败或需要身份验证。包括 401/403 或 SDK 授权错误（`auth_required`）、授权服务器返回 OAuth 错误（`oauth_error`，如拒绝同意或 `invalid_grant`）、截止时未收到 OAuth 回调（`oauth_timeout`）、拒绝提升授权（`step_up_declined`）或重新授权后仍缺少作用域（`insufficient_scope`）。 |
 | `4`  | 服务器无法访问（DNS、连接被拒绝、超时、`fetch failed`）。                                                                                                                                           |
-| `5`  | 工具错误：`tools/call` 返回 `isError: true`，或者找不到工具。                                                                                                                                     |
+| `5` | 服务器返回拒绝。`tools/call` 返回 `isError: true`（`tool_is_error`）、找不到工具（`tool_not_found`）或服务器返回 JSON-RPC 错误（`server_error`，例如提示词未知或服务器缺少方法）。 |
 | `6`  | `--strict` 发现错误严重性工具架构可移植性问题。                                                                                                                                              |
 | `7`  | `--verify` 发现一项违反 SEP-2640 的技能（一致性、摘要或大小不匹配）。                                                                                                                         |
 | `8`  | `--verify`无法检查其读取范围内的所有技能。                                                                                                                                                    |
 | `9`  | `--verify --require-digests` 发现了一个不发布摘要的技能。                                                                                                                                           |
-| `10` | `--load` 运行违反了 `--load-max-error-rate` 或 `--load-max-p99` 阈值。首先打印摘要，信封 `code` 将阈值命名为：`load_error_rate_exceeded` 或 `load_p99_exceeded`。   |
+| `10` | `--load` 运行超出[阈值](/docs/draft/tools/inspector/load-testing#thresholds)或[基线](/docs/draft/tools/inspector/load-testing#comparing-against-a-baseline)预算。先打印摘要，随后在错误封装的 `code` 中给出检查项，例如 `load_p99_exceeded` 或 `load_regression`。 |
 | `11` | 服务器应答 HTTP 429（信封 `code` `rate_limited`）。信封还携带 `method`，加上 `retryAfter`（发送时的 `Retry-After` 标头）和 `retryAfterMs`（当服务器发送解析的标头时）。 |
+| `12` | OAuth 目标保护拒绝了 URL（`fetch_refused`），例如链路本地或云元数据地址、非 HTTP(S) 方案，或者不会跟随的重定向。与 `4` 不同，重试会再次被拒绝。 |
+| `13` | `skills/list --verify` 无内容可验证（`skills_empty`），即服务器返回了空目录。使用非零退出码可避免空目录被误判为通过验证。 |
+| `14` | stdio 服务器未能启动（`server_exited`），其命令无法启动，或在响应前退出。诊断原因是错误封装上方输出的服务器 stderr。 |
+| `130` | `--load` 运行被 Ctrl+C 或 SIGTERM 中断（错误封装的 `code` 为 `interrupted`）。先打印已完成部分的摘要。 |
 
 对于任何非零退出，CLI 还会向 stderr 写入**单行 JSON**：
 
@@ -152,7 +221,9 @@ CLI 无法渲染 App，因此默认不会在 `initialize` 时声明 MCP Apps 扩
 }
 ```
 
-信封始终携带 `code` 和 `message`，加上 `cause`（底层错误，例如 DNS 故障）、`status`（HTTP 状态）和 `url`（如果已知）。 URL 中的查询字符串机密已被编辑。 `code` 是故障的稳定名称：`auth_required`、`unreachable`、`tool_not_found`、`tool_is_error`、`no_app`、`schema_unportable`、`store_unavailable`、`oauth_state_unrecognized`、 `rate_limited`，或包罗万象的 `error` 等。
+错误封装始终包含 `code` 和 `message`。已知时还包含 `cause`（底层错误，如 DNS 失败）、`status`（HTTP 状态）及 `url`。URL 查询字符串中的密钥会被打码。`code` 是稳定的错误名称，例如 `usage`、`auth_required`、`oauth_error`、`unreachable`、`fetch_refused`、`server_exited`、`tool_not_found`、`tool_is_error`、`server_error`、`no_app`、`schema_unportable`、`store_unavailable`、`rate_limited`，或通用的 `error`。
+
+有些错误封装会把结构化字段从 `message` 提取出来，方便脚本按字段判断。`server_error` 会携带服务器的 `jsonRpcCode`（若服务器发送也包括 `jsonRpcData`）；`oauth_error` 会携带授权服务器的 `oauthError` 和 `oauthErrorDescription`。
 
 信封始终包含 `code` 和 `message`，如果已知还会包含 `cause`（如 DNS 失败等底层错误）、`status`（HTTP 状态）和 `url`。URL 查询字符串中的机密信息会被遮盖。`code` 是稳定的失败名称，例如 `auth_required`、`unreachable`、`tool_not_found`、`tool_is_error`、`no_app`、`schema_unportable`、`store_unavailable`、`oauth_state_unrecognized`，以及兜底的 `error`。
 
@@ -167,6 +238,12 @@ CLI 无法渲染 App，因此默认不会在 `initialize` 时声明 MCP Apps 扩
 - `--use-stored-auth`：复用 Web Inspector 已在此计算机上获取的令牌；如果存储了刷新令牌，则先刷新令牌。它按 URL 查找令牌，因此需要同时提供 `--server-url`。
 
 如果两个标志都未使用，且 stdin 或 stderr 没有 TTY，CLI 会快速失败并返回 `auth_required`，而不是在无人完成回调的情况下挂起十五分钟。
+
+登录异常或服务器要求 Bearer 令牌之外的内容时，还有三个标志可用：
+
+- `--oauth-debug`：在各 OAuth 步骤发生时向 stderr 输出受保护资源和授权服务器元数据、客户端注册、授权 URL、令牌请求及响应等信息，每个请求和响应各占一条 `[oauth]` 日志，因此出错的步骤会是最后一条。令牌、授权码、PKCE 验证器和客户端密钥会被打码。如果存储的令牌仍然有效，本次运行不会发出 OAuth 请求。可加上 `--relogin` 跟踪一次新的登录。
+- `--relogin`：在连接前删除此服务器保存的 OAuth 状态。如果授权服务器声明了撤销端点，也会撤销授权。可以添加 `--no-revoke` 跳过撤销。
+- `--dpop`：本次运行使用 [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) 将服务器的令牌限定到发送者。对于临时的 `--server-url`，只有此方式能启用（目录条目的 `oauth.dpop` 会自动应用）。此标志无法与 `--use-stored-auth` 同时使用，因为后者会注入普通的 Bearer 令牌。如果需为已保存的令牌附带证明，请使用 `--stored-auth-only --dpop`。
 
 请参阅[授权](/docs/draft/tools/inspector/authorization)，了解完整流程、从 Web 到 CLI 的交接，以及 `--print-handoff`。
 
@@ -189,10 +266,12 @@ mcp-inspector --cli --config ./ci-servers.json --server my-server \
 ### CI 门禁
 
 这些标志将检查转变为非零退出，每个退出都有自己的代码，以便作业可以区分失败：
+
 - `--strict`（带有 `tools/list`）：在 stderr 上完整报告工具架构可移植性问题（路径、问题、建议的修复）并退出 `6`（如果有错误严重性）。如果没有它，`tools/list` 仅打印一行计数。在 `--format json` 下，结果将作为 `schemaFindings` 折叠到输出中。
-- `--verify`（使用 `skills/list` 或 `skills/get`）：运行 SEP-2640 一致性和摘要检查，在标准输出上为每个技能写入一份 JSON 报告，并在违规时退出 `7` 或在检查每个技能之前读取边界停止时退出 `7`。 `--skill-catalog-max-skills` 和 `--skill-catalog-max-bytes` 设置这些界限。
+- `--verify`（和 `skills/list` 或 `skills/get` 搭配）：运行 SEP-2640 一致性、摘要及前置元数据检查，向 stdout 为每个技能写入一份 JSON 报告。发现违规时以 `7` 退出，读取限额阻止检查所有技能时以 `8` 退出，或在 `13` 未返回可检查的技能时以 `skills/list` 退出。`--skill-catalog-max-skills` 和 `--skill-catalog-max-bytes` 可设定这些限额。
 - `--require-digests`（与`--verify`）：对于不通告摘要的技能，退出`9`，而不是将其报告为无法验证并退出`0`。
-- `--load-max-error-rate <fraction>` 和 `--load-max-p99 <ms>`（带有 `--load`）：将负载运行变成门。运行会打印其摘要，然后在失败调用的比例高于分数（`0` 到 `1`，因此 `0` 在任何失败的调用上都会失败）、p99 延迟高于给定毫秒或没有调用完成时退出 `10`。 `--load`（使用 `tools/call --tool-name`）重复并发地调用该工具，并打印延迟和错误率摘要而不是结果，以 `--load-duration <sec>`（未设置 `--load-requests` 时默认为 `10`）和 `--load-requests <n>` 为界限，且正在进行的呼叫仍在完成。 `--load-concurrency <n>`（默认 `10`）限制飞行中的调用，`--load-connections <n>`（默认 `1`，最多 `--load-concurrency`，仅限 HTTP 和 SSE 服务器）将它们分布在计时开始之前打开的独立会话中，`--load-rate <n>`（默认无限制）限制每秒启动的调用。
+- `--load-max-error-rate`、`--load-max-p50`、`--load-max-p95`、`--load-max-p99` 和 `--load-min-throughput`（搭配 `--load`）：打印负载运行摘要，并在达到限值时以 `10` 退出。将 `--load-baseline` 与 `--load-max-regression` 搭配使用，会在运行表现比保存的基线差时进行相同处理。参阅[阈值](/docs/draft/tools/inspector/load-testing#thresholds)和[与基线比较](/docs/draft/tools/inspector/load-testing#comparing-against-a-baseline)。
+
 ```bash
 mcp-inspector --cli <server> --method tools/list --strict > /dev/null
 mcp-inspector --cli <server> --method skills/list --verify --require-digests
@@ -243,13 +322,13 @@ mcp-inspector --cli --catalog ~/.mcp-inspector/mcp.json --method servers/show --
 `servers/add`、`servers/edit` 和 `servers/remove` 会在不连接任何对象的情况下写入目录。它们使用与 Web 客户端服务器列表相同的代码，因此 `env` 值和客户端密钥会像从 UI 写入时一样进入[机密信息存储](/docs/draft/tools/inspector/configuration#where-secrets-are-stored)，运行中的 Web 客户端也会发现这些更改。
 
 ```bash
-# 添加：位置参数目标或 --server-url 描述条目，而不是要连接的服务器
+# Add: the positional target or --server-url describes the entry, not a server to connect to
 mcp-inspector --cli node build/index.js -e API_KEY=secret --method servers/add --server my-server
 
-# 编辑：修改目标、-e、--cwd、--header 或 --protocol-era，或重命名条目
+# Edit: change the target, -e, --cwd, --header, or --protocol-era, turn on --dpop, or rename it
 mcp-inspector --cli --method servers/edit --server my-server --rename my-renamed-server
 
-# 删除条目及其已存储的机密信息
+# Remove the entry and its stored secrets
 mcp-inspector --cli --method servers/remove --server my-renamed-server
 ```
 

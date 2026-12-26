@@ -11,12 +11,7 @@ Each resource is uniquely identified by a
 [URI](https://datatracker.ietf.org/doc/html/rfc3986).
 
 <Note>
-  For brevity, the request examples on this page omit the `_meta` request
-  metadata (`io.modelcontextprotocol/protocolVersion`,
-  `io.modelcontextprotocol/clientInfo`, and
-  `io.modelcontextprotocol/clientCapabilities`). Every request **MUST** include
-  the required `_meta` fields; see
-  [`_meta`](/specification/2026-07-28/basic/index#meta).
+  为简洁起见，本页请求示例省略了 `_meta` 请求元数据（`io.modelcontextprotocol/protocolVersion`、`io.modelcontextprotocol/clientInfo` 和 `io.modelcontextprotocol/clientCapabilities`）。每个请求仍**必须**包含必需的 `_meta` 字段。参阅 [`_meta`](/specification/2026-07-28/basic/index#_meta)。
 </Note>
 
 ## User Interaction Model
@@ -55,13 +50,11 @@ The capability supports two optional features:
 
 - `listChanged`: whether the server will emit notifications when the list of available
   resources changes.
-- `subscribe` : whether the server supports resource-specific update notifications
-  for resources requested through subscriptions/listen using the resourceSubscriptions
-  filter.
+- `subscribe`：服务器是否通过 `subscriptions/listen` 为 `resourceSubscriptions` 过滤器请求的资源提供逐资源的更新通知。
 
 Servers may advertise either feature independently, together or neither.
 
-Servers that support neither `listChanged` nor `subscribe` may omit it:
+既不支持 `listChanged` 也不支持 `subscribe` 的服务器可以省略两个字段：
 
 ```json
 {
@@ -176,7 +169,7 @@ several files when a directory resource is read.
 
 Servers **MAY** also respond to `resources/read` with an [`InputRequiredResult`](/specification/2026-07-28/basic/patterns/mrtr#inputrequiredresult) to indicate that additional input is needed before the resource can be read. This follows the [multi round-trip requests](/specification/2026-07-28/basic/patterns/mrtr#multi-round-trip-requests) mechanism. When retrying the request, clients include `inputResponses` and, if provided by the server, `requestState` in the request parameters.
 
-Alternatively, if the scheme of `uri` is `https://`, clients may fetch the resource directly from the web. See the [Common URI Schemes section](#https%3A%2F%2F) for more information.
+如果 `uri` 使用 `https://` 方案，客户端也可以直接从 Web 获取资源。详见[常见 URI 方案](#https//)。
 
 ### Resource Templates
 
@@ -231,13 +224,17 @@ This operation supports [pagination](/specification/2026-07-28/server/utilities/
 
 ### List Changed Notification
 
-When the list of available resources changes, servers that declared the `listChanged`
-capability **SHOULD** send a notification:
+可用资源列表变化时，声明了 `listChanged` 能力的服务器**应**向已打开 [`subscriptions/listen`][subscriptions] 流并设置 `resourcesListChanged: true` 的客户端发送通知：
 
 ```json
 {
   "jsonrpc": "2.0",
-  "method": "notifications/resources/list_changed"
+  "method": "notifications/resources/list_changed",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/subscriptionId": "listen-1"
+    }
+  }
 }
 ```
 
@@ -307,7 +304,22 @@ A resource definition includes:
 - `description`: Optional description
 - `icons`: Optional array of icons for display in user interfaces
 - `mimeType`: Optional MIME type
+- `annotations`：可选的[注解](#annotations)
 - `size`: Optional size in bytes
+
+<a id="resource-template" />
+
+### 资源模板
+
+资源模板定义包括：
+
+- `uriTemplate`：用于构造资源 URI 的 [URI 模板](https://datatracker.ietf.org/doc/html/rfc6570)
+- `name`：资源模板的名称。
+- `title`：可选的资源模板名称，用于向用户展示。
+- `description`: Optional description
+- `icons`: Optional array of icons for display in user interfaces
+- `mimeType`：可选的 MIME 类型，仅当与模板匹配的所有资源均为同一种类型时才包含
+- `annotations`：可选的[注解](#annotations)
 
 ### Resource Contents
 
@@ -396,8 +408,7 @@ Git version control integration.
 
 ### Custom URI Schemes
 
-Custom URI schemes **MUST** be in accordance with [RFC3986](https://datatracker.ietf.org/doc/html/rfc3986),
-taking the above guidance in to account.
+自定义 URI 方案**必须**符合 [RFC3986](https://datatracker.ietf.org/doc/html/rfc3986)，并遵循以上指导。
 
 ## Error Handling
 

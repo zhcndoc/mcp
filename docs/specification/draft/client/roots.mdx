@@ -5,10 +5,7 @@ title: 根目录
 <div id="enable-section-numbers" />
 
 <Warning>
-  **已弃用**：自协议版本
-  `2026-07-28`
-  （[SEP-2577](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2577)）起，Roots 功能已被弃用。
-  根据[功能生命周期政策](/community/feature-lifecycle)，在本次修订发布后，它会在规范中至少保留十二个月，之后才有资格被移除。新的实现**不应**采用它；现有实现**应**迁移为通过工具参数、资源 URI 或服务器配置传递目录或文件。详见[已弃用功能登记表](/specification/draft/deprecated)。
+  **已弃用**：根目录功能自协议版本 `2026-07-28` 起弃用（[SEP-2577](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2577)）。按[功能生命周期政策](/community/feature-lifecycle)，该功能在该修订版发布后至少保留十二个月，之后才可移除。新实现**不应**采用它，现有实现**应**迁移到通过工具参数、资源 URI 或服务器配置传递目录或文件的方式。参阅[已弃用功能名录](/specification/draft/deprecated)。
 </Warning>
 
 模型上下文协议（MCP）为客户端向服务器公开文件系统“根目录”提供了一种标准化方式。根目录会告知服务器客户端认为相关的目录和文件，以便服务器相应地集中其操作。它们是信息性指导，而不是访问控制机制。该协议并不强制服务器必须停留在根目录内。服务器可以从受支持的客户端请求根目录列表。

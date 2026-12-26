@@ -37,6 +37,8 @@ MCP 中的采样允许服务器通过使 LLM 调用在其他 MCP 服务器功能
 
 客户端**必须**通过 `sampling.tools` 能力声明对工具使用的支持，才能接收启用工具的采样请求。服务器**不得**向尚未通过 `sampling.tools` 能力声明支持工具使用的客户端发送启用工具的采样请求。
 
+<a id="capabilities" />
+
 ## 能力
 
 支持采样的客户端**必须**在每个请求中于 `_meta.io.modelcontextprotocol/clientCapabilities` 声明 `sampling` 能力：
@@ -108,7 +110,7 @@ MCP 中的采样允许服务器通过使 LLM 调用在其他 MCP 服务器功能
         "role": "user",
         "content": {
           "type": "text",
-          "text": "法国的首都是哪里？"
+          "text": "What is the capital of France?"
         }
       }
     ],
@@ -123,8 +125,7 @@ MCP 中的采样允许服务器通过使 LLM 调用在其他 MCP 服务器功能
       "speedPriority": 0.5
     },
     "temperature": 0.1,
-    "systemPrompt": "你是一个乐于助人的助手。",
-    "includeContext": "thisServer",
+    "systemPrompt": "You are a helpful assistant.",
     "maxTokens": 100
   }
 }
@@ -356,6 +357,8 @@ sequenceDiagram
 }
 ```
 
+<a id="message-content-constraints" />
+
 ## 消息内容约束
 
 ### 工具结果消息
@@ -480,26 +483,28 @@ sequenceDiagram
     participant LLM
 
     Client->>Server: tools/call(id:1)
-    note right of Server: 服务器需要更多信息
+    note right of Server: Server needs more info
     Server->>Client: InputRequiredResult(<br/>sampling/createMessage<br/>(messages + tools))
 
-    Note over Client,User: 人工在环审查
-    Client->>User: 展示待批准请求
-    User-->>Client: 审查并批准/修改
+    Note over Client,User: Human-in-the-loop review
+    Client->>User: Present request for approval
+    User-->>Client: Review and approve/modify
 
-    Note over Client,LLM: 模型交互
-    Client->>LLM: 转发已批准的请求
-    LLM-->>Client: 返回生成结果
+    Note over Client,LLM: Model interaction
+    Client->>LLM: Forward approved request
+    LLM-->>Client: Return generation
 
-    Note over Client,User: 响应审查
-    Client->>User: 展示待批准响应
-    User-->>Client: 审查并批准/修改
+    Note over Client,User: Response review
+    Client->>User: Present response for approval
+    User-->>Client: Review and approve/modify
 
-    Note over Server,Client: 使用已批准的响应重放请求
-    Client-->>Server: tools/call(id:3, 返回已批准的响应)
+    Note over Server,Client: Replay Request with approved response
+    Client-->>Server: tools/call(id:2, Return approved response)
 ```
 
 ## 数据类型
+
+<a id="messages" />
 
 ### 消息
 
@@ -509,7 +514,7 @@ sequenceDiagram
 采样请求中的消息列表 **SHOULD NOT** 在
 单独的请求之间保留。
 
-`content` 字段可以包含：
+`content` 字段包含单个内容块，或一个内容块数组。每个块都是以下类型之一，需遵守[消息内容约束](#message-content-constraints)：
 
 #### 文本内容
 
@@ -537,6 +542,36 @@ sequenceDiagram
   "type": "audio",
   "data": "base64-encoded-audio-data",
   "mimeType": "audio/wav"
+}
+```
+
+<a id="tool-use-content" />
+
+#### 工具调用内容
+
+```json
+{
+  "type": "tool_use",
+  "id": "call_abc123",
+  "name": "get_weather",
+  "input": { "city": "Paris" }
+}
+```
+
+<a id="tool-result-content" />
+
+#### 工具结果内容
+
+```json
+{
+  "type": "tool_result",
+  "toolUseId": "call_abc123",
+  "content": [
+    {
+      "type": "text",
+      "text": "Weather in Paris: 18°C, partly cloudy"
+    }
+  ]
 }
 ```
 
@@ -594,7 +629,7 @@ MCP 中的模型选择需要仔细抽象，因为服务器和客户端可能使�
 
 ### 上下文包含
 
-`includeContext` 参数指定客户端在其响应中预期包含哪些上下文信息：
+`includeContext` 参数请求客户端将上下文信息附到提示词中：
 
 - `"none"`：不包含额外上下文。
 - `"thisServer"`：包含来自请求服务器的上下文。
@@ -624,12 +659,12 @@ LLM 采样可以通过以下参数进行微调：
 
 采样结果将包含以下字段：
 
-- `role`：消息角色；参见 [消息](#消息)。
+- `role`：消息角色；参见 [消息](#messages)。
 - `content`：消息内容。可以是以下任一种：
   - 当响应只包含一个内容块时，为单个内容块，例如单条文本响应。
   - 当响应包含一个或多个内容块时，为内容块数组，例如多个工具调用或混合内容。
 
-  有关内容块类型，参见 [消息](#消息)。
+  有关内容块类型，参见 [消息](#messages)。
 
 - `model`：生成该消息的模型名称。
 - `stopReason`：采样停止的原因，如果已知。该规范定义了以下（非穷尽）停止原因，不过实现 **MAY** 提供其自定义的任意值：

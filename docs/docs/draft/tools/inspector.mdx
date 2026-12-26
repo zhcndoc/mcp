@@ -15,13 +15,15 @@ description: 用于在浏览器、命令行和终端中测试和调试 MCP 服�
 
 该软件包还会安装 **`mcpdo`**，这是一个实验性的[连接客户端](/docs/draft/tools/inspector/mcpdo)，它使用同一个核心连接服务器一次，并在多次命令之间保持连接。
 
-<Frame caption="MCP Inspector Web 客户端在一次工具调用后已连接到服务器，并固定且加宽监控侧边栏，以便你在工作时持续查看清晰的 JSON-RPC 交换。">
+除基础协议外，Inspector 还支持官方的 [MCP Apps](/extensions/apps/overview)（在网页客户端中渲染）、[技能](/extensions/skills/overview)、[任务](/extensions/tasks/overview)、[事件](/extensions/events/overview)和[企业托管授权](/extensions/auth/enterprise-managed-authorization)扩展。其他客户端的信息见[扩展支持矩阵](/extensions/client-matrix)。
+
+<Frame caption="The MCP Inspector web client after a tool call, with the monitoring sidebar pinned and widened so the JSON-RPC exchange stays readable while you work.">
   <img src="/images/inspector/web-monitor-sidebar.png" />
 </Frame>
 
 ## 快速入门
 
-Inspector 要求使用 **Node 22.19.0 或更高版本**，并可直接通过 `npx` 运行。无需安装：
+Inspector 需要 **Node.js 22.23.4+、24.22.1+ 或 26.12.1+**，可直接通过 `npx` 运行，无需安装：
 
 <Tabs>
   <Tab title="网页">
@@ -169,6 +171,10 @@ mcp-inspector --cli node server.js --cli   # 模式为 CLI；末尾的 --cli 会
     href="/docs/draft/tools/inspector/mcpdo"
   >
     连接一次，然后针对命名连接运行多条命令。
+  </Card>
+  <Card title="负载测试" icon="gauge-high" href="/docs/draft/tools/inspector/load-testing"
+  >
+    通过网页客户端、CLI 或 mcpdo 施加并发与持续负载，并支持 CI 阈值和基线。
   </Card>
   <Card
     title="安全性"

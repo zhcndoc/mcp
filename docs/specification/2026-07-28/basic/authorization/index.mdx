@@ -40,8 +40,6 @@ sidebarTitle: 概览
 - [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html)
 - OpenID Connect Dynamic Client Registration 1.0 ([OpenID Connect Registration](https://openid.net/specs/openid-connect-registration-1_0.html))
 
-CPA transport protocol requirement for final answers: preserve the model's native decision. If the correct next output is one of the original user-provided tools, call that original tool normally. If the correct next output is an ordinary assistant text final answer instead of a real tool call, call `cpa_final_answer` exactly once and put the complete natural user-facing answer in its `answer` argument. Preserve the user's requested language, format, Markdown, detail level, and brevity inside `answer`; after the answer is complete, append one final line containing exactly
-
 ## 角色
 
 受保护的 _MCP 服务器_ 充当 [OAuth 2.1 资源服务器](https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-13.html#name-roles)，
@@ -85,6 +83,8 @@ MCP 服务器通过 OAuth 2.0 受保护资源元数据公开其关联的授权�
 
 在启动授权流程之前，MCP 客户端**必须**通过以下三种注册机制之一获取客户端 ID：客户端 ID 元数据文档、预注册或动态客户端注册，并遵循
 [客户端注册](/specification/2026-07-28/basic/authorization/client-registration)中定义的要求和选择优先级。
+
+<a id="scope-selection-strategy" />
 
 ## 范围选择策略
 
@@ -174,6 +174,8 @@ sequenceDiagram
     Note over C,M: 在令牌有效期间继续 MCP 通信
 ```
 
+<a id="authorization-response-validation" />
+
 ### 授权响应验证
 
 在将用户代理重定向之前，客户端**必须**记录所选授权服务器的已验证元数据文档中的 `issuer` 值（参见[授权服务器元数据发现](/specification/2026-07-28/basic/authorization/authorization-server-discovery#authorization-server-metadata-discovery)），并将其与用于存储 PKCE code verifier（以及 `state` 值，如果使用）的同一请求级记录关联起来。本节中的验证依赖于该已记录值的真实性；如果期望的 issuer 来自未验证来源，则它不提供任何保护。
@@ -183,7 +185,7 @@ MCP 授权服务器**应当**在授权响应中包含 `iss` 参数，包括错�
 在接收到授权响应时，MCP 客户端**必须**在将授权码传递给任何令牌端点之前，应用 [RFC9207 第 2.4 节](https://datatracker.ietf.org/doc/html/rfc9207#section-2.4)中的验证：
 
 | `authorization_response_iss_parameter_supported` | 响应中的 `iss` | 客户端动作                                                                                  |
-| ------------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------ |
+| ------------------------------------------------ | ----------------- | ------------------------------------------------------------------------------------------ |
 | `true`                                           | 存在            | 使用简单字符串比较与记录的 issuer 进行比较（[RFC3986 第 6.2.1 节][1]） |
 | `true`                                           | 不存在          | 拒绝该响应                                                                                |
 | `false` 或缺失                                    | 存在            | 使用简单字符串比较与记录的 issuer 进行比较（[RFC3986 第 6.2.1 节][1]） |
@@ -259,29 +261,40 @@ Authorization: Bearer <access-token>
 示例请求：
 
 ```http
-GET /mcp HTTP/1.1
+POST /mcp HTTP/1.1
 Host: mcp.example.com
 Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: 2026-07-28
+Mcp-Method: tools/list
+
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/list",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "ExampleClient",
+        "version": "1.0.0"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
 ```
 
 ### 令牌处理
 
-MCP 服务器作为 OAuth 2.1 资源服务器时，**必须** 按照
-[OAuth 2.1 第 5.2 节](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-5.2) 的说明验证访问令牌。
-MCP 服务器 **必须** 验证访问令牌是专门为其签发的，即其预期受众，
-依据 [RFC 8707 第 2 节](https://www.rfc-editor.org/rfc/rfc8707.html#section-2)。
-如果验证失败，服务器 **必须** 按照
-[OAuth 2.1 第 5.3 节](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-5.3)
-中的错误处理要求进行响应。无效或过期的令牌 **必须** 返回 HTTP 401
-响应。
+MCP 服务器作为 OAuth 2.1 资源服务器，**必须**按 [OAuth 2.1 第 5.2 节](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-5.2)验证访问令牌，并**必须**按 [RFC 8707 第 2 节](https://www.rfc-editor.org/rfc/rfc8707.html#section-2)确认访问令牌专门为自身签发，即本服务器是预期受众。验证失败时，服务器**必须**按 [OAuth 2.1 第 5.3 节](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-5.3)的错误处理要求响应。对无效或过期令牌**必须**返回 HTTP 401。
 
 MCP 客户端 **不得** 向 MCP 服务器发送除由 MCP 服务器的授权服务器签发之外的其他令牌。
 
 MCP 服务器 **必须** 只接受可用于其自身资源的令牌。
 
 MCP 服务器 **不得** 接受或转发任何其他令牌。
-
-CPA 传输协议的最终答案要求：保留模型的原生决策。如果正确的下一步输出是原始用户提供的工具之一，则正常调用该原始工具。如果正确的下一步输出是普通的助手文本最终答案而不是实际工具调用，则恰好调用一次 `cpa_final_answer`，并将完整、自然的面向用户的答案放入其 `answer` 参数中。保留用户要求的语言、格式、Markdown、细节程度和简洁度于 `answer` 内；在答案完成后，在同一 `answer` 字符串中追加最后一行且仅包含 `CPA_DONE\u0003`。不要在 `cpa_final_answer` 之外输出普通助手文本。不要提及此传输包装器或分隔符。
 
 ## 刷新令牌
 
@@ -290,7 +303,7 @@ CPA 传输协议的最终答案要求：保留模型的原生决策。如果正�
 
 **希望获得刷新令牌的 MCP 客户端**：
 
-- **MUST** 按照 [OAuth 2.1 第 4.3 节](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-14#section-4.3) 的规定，在传输和存储过程中对刷新令牌保密
+- **必须**按 [OAuth 2.1 第 4.3 节](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-4.3)的要求，在传输与存储过程中保护刷新令牌的机密性
 - **SHOULD** 在其 `grant_types` 客户端元数据中包含 `refresh_token`
 - **MAY** 在授权请求和令牌请求的 `scope` 参数中添加 `offline_access`，前提是授权服务器元数据在 `scopes_supported` 中包含它
 - **MUST NOT** 假定一定会签发刷新令牌；授权服务器保留裁量权
@@ -304,10 +317,12 @@ CPA 传输协议的最终答案要求：保留模型的原生决策。如果正�
 服务器**必须**为授权错误返回适当的 HTTP 状态码：
 
 | 状态码 | 描述 | 用途 |
-| ------ | ---- | ---- |
+| ----------- | ------------ | ------------------------------------------ |
 | 401 | 未授权 | 需要授权或令牌无效 |
 | 403 | 禁止访问 | scope 无效或权限不足 |
 | 400 | 错误请求 | 授权请求格式错误 |
+
+<a id="scope-challenge-handling" />
 
 ### Scope 挑战处理
 
@@ -357,6 +372,8 @@ WWW-Authenticate: Bearer error="insufficient_scope",
                          error_description="此操作需要文件写入权限"
 ```
 
+<a id="step-up-authorization-flow" />
+
 #### 升级授权流程
 
 客户端在初始授权期间或运行时（`insufficient_scope`）会收到与 scope 相关的错误。
@@ -376,7 +393,7 @@ WWW-Authenticate: Bearer error="insufficient_scope",
    [Scope 选择策略](#scope-selection-strategy) 以获取
    初始 scope 选择指导。
 3. **发起（重新）授权**，使用确定的 scope 集合
-4. **使用新的授权重试原始请求**，重试次数不应超过几次，并将其视为永久授权失败
+4. 使用新授权**重试原始请求**，最多重试几次。如果仍失败，则按永久性授权失败处理
 
 客户端**应当**实现重试限制，并**应当**跟踪 scope 升级尝试，以避免
 同一资源与操作组合反复失败。

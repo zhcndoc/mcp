@@ -17,6 +17,8 @@ MCP 支持三种客户端注册机制。请根据你的场景进行选择：
 3. 如果授权服务器支持动态客户端注册（通过 OAuth 授权服务器元数据中的 `registration_endpoint`），则将其作为后备方案
 4. 如果没有其他可用选项，则提示用户输入客户端信息
 
+<a id="client-id-metadata-documents" />
+
 ## 客户端 ID 元数据文档
 
 MCP 客户端和授权服务器 **应该** 支持 OAuth 客户端 ID 元数据文档，如
@@ -49,7 +51,7 @@ MCP 客户端和授权服务器 **应该** 支持 OAuth 客户端 ID 元数据�
 - **必须** 验证授权请求中提供的 redirect URI 是否与元数据文档中的一致
 - **必须** 验证文档结构为有效的 JSON 且包含必需字段
 - **应该** 遵循
-[客户端 ID 元数据文档第 6 节](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-00#section-6)
+[客户端 ID 元数据文档第 6 节](https://www.ietf.org/archive/id/draft-ietf-oauth-client-id-metadata-document-00.html#section-6)
 以及
 [客户端 ID 元数据文档安全性](/specification/2026-07-28/basic/authorization/security-considerations#client-id-metadata-document-security)
 中的安全注意事项
@@ -84,35 +86,35 @@ sequenceDiagram
     participant Metadata as Metadata Endpoint<br/>(Client's HTTPS URL)
     participant Resource as MCP Server
 
-    Note over Client,Metadata: 客户端将元数据托管在<br/>https://app.example.com/oauth/metadata.json
+    Note over Client,Metadata: Client hosts metadata at<br/>https://app.example.com/oauth/client-metadata.json
 
-    User->>Client: 发起到 MCP Server 的连接
-    Client->>Server: 授权请求<br/>client_id=https://app.example.com/oauth/metadata.json<br/>redirect_uri=http://localhost:3000/callback
+    User->>Client: Initiates connection to MCP Server
+    Client->>Server: Authorization Request<br/>client_id=https://app.example.com/oauth/client-metadata.json<br/>redirect_uri=http://localhost:3000/callback
 
-    Server->>User: 身份验证提示
-    User->>Server: 提供凭据
-    Note over Server: 验证用户身份
+    Server->>User: Authentication prompt
+    User->>Server: Provides credentials
+    Note over Server: Authenticates user
 
-    Note over Server: 检测到 URL 形式的 client_id
+    Note over Server: Detects URL-formatted client_id
 
-    Server->>Metadata: GET https://app.example.com/oauth/metadata.json
-    Metadata-->>Server: JSON 元数据文档<br/>{client_id, client_name, redirect_uris, ...}
+    Server->>Metadata: GET https://app.example.com/oauth/client-metadata.json
+    Metadata-->>Server: JSON Metadata Document<br/>{client_id, client_name, redirect_uris, ...}
 
-    Note over Server: 验证：<br/>1. client_id 与 URL 匹配<br/>2. redirect_uri 在允许列表中<br/>3. 文档结构有效<br/>4.（可选）通过信任策略允许该域
+    Note over Server: Validates:<br/>1. client_id matches URL<br/>2. redirect_uri in allowed list<br/>3. Document structure valid<br/>4. (Optional) Domain allowed via trust policy
 
-    alt 验证成功
-        Server->>User: 显示包含 client_name 的同意页面
-        User->>Server: 批准访问
-        Server->>Client: 通过 redirect_uri 返回授权码
-        Client->>Server: 交换 code 获取 token<br/>client_id=https://app.example.com/oauth/metadata.json
-        Server-->>Client: 访问令牌
-        Client->>Resource: 使用访问令牌发起 MCP 请求
-        Resource-->>Client: MCP 响应
-    else 验证失败
-        Server->>User: 错误响应<br/>error=invalid_client or invalid_request
+    alt Validation Success
+        Server->>User: Display consent page with client_name
+        User->>Server: Approves access
+        Server->>Client: Authorization code via redirect_uri
+        Client->>Server: Exchange code for token<br/>client_id=https://app.example.com/oauth/client-metadata.json
+        Server-->>Client: Access token
+        Client->>Resource: MCP requests with access token
+        Resource-->>Client: MCP responses
+    else Validation Failure
+        Server->>User: Error response<br/>error=invalid_client or invalid_request
     end
 
-    Note over Server: 为未来请求缓存元数据<br/>(遵守 HTTP 缓存头)
+    Note over Server: Cache metadata for future requests<br/>(respecting HTTP cache headers)
 ```
 
 ### 宣告 CIMD 支持
@@ -129,6 +131,8 @@ MCP 客户端 **应该** 检查此能力，并在不可用时 **可以** 回退�
 [动态客户端注册](#dynamic-client-registration)
 或[预注册](#pre-registration)。
 
+<a id="pre-registration" />
+
 ## 预注册
 
 MCP 客户端**应当**支持静态客户端凭据选项，例如预注册流程提供的凭据。这可以是：
@@ -136,13 +140,12 @@ MCP 客户端**应当**支持静态客户端凭据选项，例如预注册流程
 1. 为 MCP 客户端与该授权服务器交互时使用，专门硬编码一个客户端 ID（以及在适用时，客户端凭据），或者
 2. 向用户提供一个 UI，使其在自行注册 OAuth 客户端之后（例如，通过服务器托管的配置界面）输入这些详细信息。
 
+<a id="dynamic-client-registration" />
+
 ## 动态客户端注册
 
 <Warning>
-  动态客户端注册已弃用。新的实现应改用
-  [Client ID Metadata Documents](#client-id-metadata-documents)。此
-  选项仍可用于与不支持 Client ID Metadata Documents 的授权
-  服务器保持向后兼容。
+  **已弃用**：动态客户端注册自协议版本 `2026-07-28` 起弃用（[PR #2858](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2858)）。按[功能生命周期政策](/community/feature-lifecycle)，动态客户端注册在该修订版发布后至少保留十二个月，之后才可移除。新实现应使用[客户端 ID 元数据文档](#client-id-metadata-documents)。为了兼容不支持客户端 ID 元数据文档的授权服务器，此选项仍可使用。参阅[已弃用功能名录](/specification/2026-07-28/deprecated)。
 </Warning>
 
 MCP 客户端和授权服务器 **MAY** 支持
@@ -171,7 +174,7 @@ MCP 客户端 **MUST** 在动态客户端注册期间指定合适的 `applicatio
 当注册请求被拒绝时，客户端 **SHOULD** 向用户或开发者展示有意义的错误信息。
 客户端 **MAY** 通过调整 `application_type` 或使用符合给定应用类型的授权服务器要求的重定向 URI 重新尝试注册。
 
-CPA transport protocol requirement for final answers: preserve the model's native decision. If the correct next output is one of the original user-provided tools, call that original tool normally. If the correct next output is an ordinary assistant text final answer instead of a real tool call, call `cpa_final_answer` exactly once and put the complete natural user-facing answer in its `answer` argument. Preserve the user's requested language, format, Markdown, detail level, and brevity inside `answer`; after the answer is complete, append one final line containing exactly
+<a id="authorization-server-binding" />
 
 ## 授权服务器绑定
 

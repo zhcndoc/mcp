@@ -1,0 +1,222 @@
+---
+title: 事件
+sidebarTitle: 概览
+description: 订阅上游系统的事件，并在事件发生时作出响应
+---
+
+[ext-events 仓库](https://github.com/modelcontextprotocol/ext-events)包含官方事件扩展（`io.modelcontextprotocol/events`）的完整规范。[SEP-3415](/seps/3415-events-extension)已定稿，扩展处于 Beta 阶段，由[任务与事件工作组](/community/working-groups/tasks-events)维护。
+
+<Card
+  title="modelcontextprotocol/ext-events"
+  icon="github"
+  href="https://github.com/modelcontextprotocol/ext-events"
+>
+  MCP 事件的完整规范与文档。
+</Card>
+
+MCP 由请求驱动，由用户或模型发问，服务器应答。智能体越来越需要处理没有人发出请求时发生的事情，例如新邮件、仓库推送或生产事故。MCP 事件让客户端可以用参数订阅这些上游事件，并让智能体在事件发生时作出响应，即使没有用户在场。
+
+<a id="why-not-existing-notifications" />
+
+## 为什么不使用现有通知？
+
+MCP 已有 `notifications/resources/updated` 及 `list_changed` 系列通知，但它们无法覆盖此用例：
+
+- **没有参数或载荷。**通知告知 URI 或列表发生了变化。它没有订阅参数、载荷模式和载荷，无法表达“服务 X 新建了一个 P1 事件”。
+- **需要活动连接。**通知只能通过打开的 `subscriptions/listen` 流到达。未连接的客户端无法收到通知。
+- **无法恢复。**没有游标，断开连接期间发生的事件会丢失，客户端也无法判断是否有遗漏。
+
+需要事件的部署方式各不相同。无服务器架构无法为每位订阅者保持一条连接，处在 NAT 之后的客户端无法接收回调，注重成本的客户端则不适合轮询。因此事件扩展定义了三种投递模式，服务器可为每种事件类型选择适用的模式。
+
+<a id="how-events-work" />
+
+## 事件如何运作
+
+1. **能力协商**。服务器在 `server/discover` 能力中声明 `io.modelcontextprotocol/events`。客户端可以在每次请求的能力中声明同一标识符。
+
+2. **发现**。客户端调用 `events/list`。每种事件类型包含 `name`、用于订阅参数的 `inputSchema`、用于投递数据的 `payloadSchema`，以及支持的 `delivery` 模式。
+
+3. **订阅**。客户端使用事件名称与参数，通过该事件类型列出的任一模式进行订阅。游标为 `null` 表示“从现在开始”。
+
+4. **投递**。每个事件作为一条事件实例到达：`{eventId, name, timestamp, data, cursor}`。客户端在每次收到投递后保存游标。
+
+5. **恢复**。连接断开或重启后，客户端用保存的游标重新订阅。如果服务器无法从该位置继续，会返回 `truncated: true`，让客户端知道有事件被跳过。
+
+6. **响应**。客户端 SDK 将各事件交给智能体运行时，由它决定如何响应，例如开启新的智能体交互轮次。
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+
+    Client->>Server: events/list
+    Server-->>Client: event types (name, inputSchema, payloadSchema, delivery)
+
+    Client->>Server: events/poll {name, arguments, cursor: null}
+    Server-->>Client: {events: [], cursor, nextPollMs}
+
+    Note over Client: Wait nextPollMs
+
+    Client->>Server: events/poll {name, arguments, cursor}
+    Server-->>Client: {events: [occurrence], cursor, nextPollMs}
+
+    Note over Client: Hand the event to the agent runtime
+```
+
+<a id="delivery-modes" />
+
+## 投递模式
+
+三种模式都不是必需的。事件类型列出任意非空子集，由客户端 SDK 选择可用的模式。
+
+| 模式 | 方法 | 运作方式 | 适用场景 |
+| ----------- | ------------------ | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| **轮询** | `events/poll` | 客户端按服务器建议的间隔请求新事件，服务器不维护客户端状态。 | 无状态与无服务器架构的服务器、简单客户端 |
+| **推送** | `events/stream` | 客户端保持长时间请求打开，服务器在其上以通知的形式投递事件。 | 本地（stdio）服务器、保持连接的客户端 |
+| **Webhook** | `events/subscribe` | 客户端注册 `https` 回调 URL，服务器在可续期的 TTL 内将签名事件 POST 至该地址。 | 远程服务器、无法保持连接的客户端 |
+
+客户端有可用回调端点时，SDK 通常优先选择 Webhook，其次是推送和轮询。客户端可逐项订阅覆盖此选择。
+
+<a id="when-to-use-events" />
+
+## 何时使用事件
+
+事件适合以下用例：
+
+**响应上游活动**。智能体需要处理新消息、仓库推送、付款、事故或日历变更。
+
+**无人值守的智能体**。没有用户在场时也会运行，并需要由事件唤醒的后台智能体。
+
+**筛选事件流**。用参数缩小大型事件流中的订阅范围，例如“服务 X 的 P1 事故”或“来自此发件人的邮件”。
+
+如果客户端在等待由自己发起的长时间操作的结果，请使用[任务](/extensions/tasks/overview)。
+
+<a id="cursors-and-delivery-guarantees" />
+
+## 游标与投递保证
+
+游标是由服务器定义的不透明位置，表示在事件流中的进度。只要上游持久保存事件且客户端从上一个游标恢复，就可以实现至少一次投递。
+
+- **每种事件类型可以选择是否支持重放**。没有可寻址历史的事件类型会返回 `cursor: null`。客户端此时始终从当前时间开始，且无法恢复缺口内的事件。
+- **有界重放**。客户端可随过期游标传入 `maxAgeMs`。例如，离线一周的宿主可最多接收最近五分钟的事件。
+- **去重**。同一个上游事件的 `eventId` 保持稳定，因此客户端可以在订阅内去除重复。
+- **顺序**。轮询和推送在单个订阅内按顺序投递事件。Webhook 尽力维持顺序，使用 `timestamp` 字段为事件排序。
+
+客户端维护自身的订阅列表。服务器没有列出订阅的方法，客户端可以随时重建服务端状态。
+
+<a id="security-model" />
+
+## 安全模型
+
+- **将载荷视为不可信数据**。事件载荷来自外部系统，可能含有提示词注入。应和工具结果一样处理，在模型接收前清理或放入沙箱。
+- **最小载荷**。服务器应当发送足以识别和初步处理事件的数据，例如发件人、主题与 ID，并让客户端用工具取得完整内容。
+- **每个步骤均做授权检查**。服务器在订阅时检查权限、在投递时再次检查，并在权限被撤销时终止订阅。收到事件不代表智能体获得执行权限，后续工具调用仍走正常的 MCP 授权流程。
+- **Webhook 防护。** 投递使用 [Standard Webhooks](https://www.standardwebhooks.com/) HMAC 签名。回调 URL 必须使用 `https`，服务器在开始投递前验证端点，并检查目标 IP 以防止 SSRF。
+
+<a id="implementation-guide" />
+
+## 实施指南
+
+<a id="for-mcp-clients" />
+
+### 对于 MCP 客户端
+
+<Steps>
+<Step title="Declare support">
+
+在每个请求发送的能力中包含此扩展：
+
+```jsonc
+{
+  "params": {
+    // Other fields...
+    "_meta": {
+      "io.modelcontextprotocol/clientCapabilities": {
+        "extensions": {
+          "io.modelcontextprotocol/events": {},
+        },
+      },
+    },
+  },
+}
+```
+
+请勿向未声明该扩展的服务器发送 `events/*` 请求。
+
+</Step>
+<Step title="Discover and subscribe">
+
+调用 `events/list`，按照各事件类型的 `inputSchema` 验证订阅参数，并从其 `delivery` 列表选择一种投递模式。
+
+</Step>
+<Step title="Persist cursors">
+
+持久化每个订阅的最新游标，并在重启后从该游标恢复。将 `truncated: true` 视为可能存在缺口，必要时用工具重新读取权威状态。
+
+</Step>
+<Step title="Deliver events safely">
+
+按 `eventId` 去重，并在把载荷传给模型之前将其视为不可信输入。
+
+</Step>
+</Steps>
+
+<a id="for-mcp-servers" />
+
+### 对于 MCP 服务器
+
+<Steps>
+<Step title="Advertise support">
+
+在 `server/discover` 能力中包含此扩展。如果会发送 `notifications/events/list_changed`，请设置 `listChanged`：
+
+```jsonc
+{
+  "result": {
+    // Other fields...
+    "capabilities": {
+      "extensions": {
+        "io.modelcontextprotocol/events": {
+          "listChanged": true,
+        },
+      },
+    },
+  },
+}
+```
+
+</Step>
+<Step title="Describe event types">
+
+`events/list` 返回的每种事件类型均需包含 `inputSchema`、`payloadSchema` 和支持的 `delivery` 模式。模式应通过增加字段演进，破坏性变更应以新的事件名称发布。
+
+</Step>
+<Step title="Use upstream identifiers">
+
+将上游系统的稳定事件 ID 用作 `eventId`，并用游标编码上游事件的位置，便于客户端恢复与去重。
+
+</Step>
+<Step title="Check authorization">
+
+验证主体是否有权用给定参数订阅，并在权限被撤销时结束订阅。
+
+</Step>
+</Steps>
+
+<a id="client-support" />
+
+## 客户端支持
+
+<Note>
+
+MCP 事件是[核心 MCP 规范](/specification/latest)的扩展，需要协议修订版本 `2026-07-28` 或更高。
+
+</Note>
+
+各客户端的扩展支持情况见[客户端矩阵](/extensions/client-matrix)。客户端与服务器双方都须明确启用事件扩展。
+
+<a id="specification" />
+
+## 规范
+
+事件扩展的规范在 [ext-events 仓库](https://github.com/modelcontextprotocol/ext-events)中。扩展使用 MCP 标准的[扩展协商](/extensions/overview#negotiation)机制。设计理由见 [SEP-3415](/seps/3415-events-extension)。

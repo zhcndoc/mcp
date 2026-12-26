@@ -26,15 +26,11 @@ MCP 客户端和授权服务器 **应该** 支持 OAuth 客户端 ID 元数据�
 
 这种方式允许客户端使用 HTTPS URL 作为客户端标识符，其中该 URL 指向一个包含客户端元数据的 JSON 文档。
 
-这解决了 MCP 的常见场景：服务器和客户端之间没有预先存在的关系。
-
 <a id="implementation-requirements" />
 ### 实现要求
 
 支持客户端 ID 元数据文档的 MCP 实现**必须**遵循中指定的要求
 [OAuth 客户端 ID 元数据文档](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03)。
-
-主要要求包括：
 
 **对于 MCP 客户端：**
 
@@ -43,6 +39,8 @@ MCP 客户端和授权服务器 **应该** 支持 OAuth 客户端 ID 元数据�
 - 元数据文档**必须**至少包含以下属性：`client_id`、`client_name`、`redirect_uris`
 - 客户端**必须**确保元数据中的 `client_id` 值与文档 URL 完全匹配
 - 客户端 **可以** 使用 `private_key_jwt` 进行客户端身份验证（例如，用于向令牌端点发出请求），并具有适当的 JWKS 配置，如 [客户端 ID 元数据文档第 5 节](https://www.ietf.org/archive/id/draft-ietf-oauth-client-id-metadata-document-03.html#section-5) 中所述
+**对于授权服务器：**
+
 **对于授权服务器：**
 
 - **应该** 在遇到 URL 格式的 client_ids 时获取元数据文档
@@ -84,27 +82,27 @@ sequenceDiagram
     participant Metadata as Metadata Endpoint<br/>(Client's HTTPS URL)
     participant Resource as MCP Server
 
-    Note over Client,Metadata: Client 将元数据托管在<br/>https://app.example.com/oauth/metadata.json
+    Note over Client,Metadata: Client hosts metadata at<br/>https://app.example.com/oauth/client-metadata.json
 
-    User->>Client: 发起到 MCP Server 的连接
-    Client->>Server: Authorization Request<br/>client_id=https://app.example.com/oauth/metadata.json<br/>redirect_uri=http://127.0.0.1:3000/callback
+    User->>Client: Initiates connection to MCP Server
+    Client->>Server: Authorization Request<br/>client_id=https://app.example.com/oauth/client-metadata.json<br/>redirect_uri=http://127.0.0.1:3000/callback
 
     Server->>User: Authentication prompt
-    User->>Server: 提供凭据
-    Note over Server: 认证用户
+    User->>Server: Provides credentials
+    Note over Server: Authenticates user
 
-    Note over Server: 检测到 URL 格式的 client_id
+    Note over Server: Detects URL-formatted client_id
 
-    Server->>Metadata: GET https://app.example.com/oauth/metadata.json
+    Server->>Metadata: GET https://app.example.com/oauth/client-metadata.json
     Metadata-->>Server: JSON Metadata Document<br/>{client_id, client_name, redirect_uris, ...}
 
-    Note over Server: 验证：<br/>1. client_id 与 URL 匹配<br/>2. redirect_uri 在允许列表中<br/>3. 文档结构有效<br/>4. （可选）通过信任策略允许该域名
+    Note over Server: Validates:<br/>1. client_id matches URL<br/>2. redirect_uri in allowed list<br/>3. Document structure valid<br/>4. (Optional) Domain allowed via trust policy
 
     alt Validation Success
         Server->>User: Display consent page with client_name
         User->>Server: Approves access
         Server->>Client: Authorization code via redirect_uri
-        Client->>Server: Exchange code for token<br/>client_id=https://app.example.com/oauth/metadata.json
+        Client->>Server: Exchange code for token<br/>client_id=https://app.example.com/oauth/client-metadata.json
         Server-->>Client: Access token
         Client->>Resource: MCP requests with access token
         Resource-->>Client: MCP responses
@@ -142,17 +140,12 @@ MCP 客户端 **SHOULD** 支持静态客户端凭据选项，例如由预注册�
 ## 动态客户端注册
 
 <Warning>
-  动态客户端注册已弃用。新实现应改用
-  [客户端 ID 元数据文档](#client-id-metadata-documents)。此
-  选项仍保留用于与不支持客户端 ID 元数据文档的授权
-  服务器向后兼容。
+  **已弃用**：动态客户端注册自协议版本 `2026-07-28` 起弃用（[PR #2858](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2858)）。按[功能生命周期政策](/community/feature-lifecycle)，动态客户端注册在该修订版发布后至少保留十二个月，之后才可移除。新实现应使用[客户端 ID 元数据文档](#client-id-metadata-documents)。为了兼容不支持客户端 ID 元数据文档的授权服务器，此选项仍可使用。参阅[已弃用功能名录](/specification/draft/deprecated)。
 </Warning>
 
 MCP 客户端和授权服务器 **MAY** 支持
 OAuth 2.0 动态客户端注册协议 [RFC7591](https://datatracker.ietf.org/doc/html/rfc7591)
 ，以便 MCP 客户端在无需用户交互的情况下获取 OAuth 客户端 ID。
-
-此选项包含在内是为了与早期版本的 MCP 授权规范向后兼容。
 
 <a id="application-type-and-redirect-uri-constraints" />
 ### 应用类型与重定向 URI 限制
@@ -163,10 +156,6 @@ OAuth 2.0 动态客户端注册协议 [RFC7591](https://datatracker.ietf.org/doc
 参数，对重定向 URI 施加额外限制。
 
 MCP 客户端 **MUST** 在动态客户端注册期间指定适当的 `application_type`。
-
-省略该参数在 OIDC 下默认值为
-`"web"`，这可能与原生风格的重定向
-URI 冲突；非 OIDC 服务器会安全地忽略该参数。
 
 - **原生应用**（桌面应用、移动应用、
   CLI 工具，以及通过
@@ -198,5 +187,3 @@ URI 冲突；非 OIDC 服务器会安全地忽略该参数。
 
 基于客户端 ID 元数据文档的客户端 ID
 在不同授权服务器之间是可移植的，因为它们是由授权服务器按需解析的自托管 HTTPS URL。
-
-当授权服务器发生变化时，无需重新注册。

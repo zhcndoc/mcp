@@ -39,13 +39,14 @@ mcp-inspector --web --dev
 ## 标签栏
 
 | 标签          | 显示条件                                                            | 功能                                                                     |
-| ------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| ------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | **Servers**   | 始终显示                                                            | 服务器列表：添加、编辑、导入、连接服务器，以及打开各服务器设置。         |
 | **Apps**      | 服务器公开了 MCP App 工具                                           | 在沙盒框架中渲染工具的 UI。                                               |
 | **Tools**     | `tools` 能力                                                         | 浏览模式、填写参数、调用工具、检查结果。                                 |
 | **Prompts**   | `prompts` 能力                                                       | 列出提示词、提供参数、预览生成的消息。                                     |
 | **Resources** | `resources` 能力                                                     | 浏览、读取和订阅资源。                                                   |
 | **Skills**    | 服务器在任一时代播发 Skills 扩展（SEP-2640）                          | 浏览并获取服务器的技能。                                                 |
+| **Events** | 以新协议连接到声明支持事件扩展的服务器 | 订阅服务器的事件类型，并观察收到的事件。 |
 | **Tasks**     | `capabilities.tasks`（旧时代）或任务扩展（现代）                     | 跟踪长时间运行的工具调用。                                               |
 | **Logs**      | `logging` 能力                                                       | 服务器的 `notifications/message` 输出，以及与时代相应的级别控制。         |
 | **Protocol**  | 始终显示                                                            | JSON-RPC 记录：请求、响应和通知。                                         |
@@ -54,18 +55,59 @@ mcp-inspector --web --dev
 
 **Network** 和 **Console** 不会同时出现。旧时代和现代的描述请参见[协议时代](/docs/draft/tools/inspector/protocol-eras)。
 
-<Frame caption="已连接服务器的标签栏。显示哪些标签取决于服务器报告的能力。">
+<Frame caption="The tab bar on a connected server. Which tabs appear depends on the capabilities the server reported.">
   <img src="/images/inspector/web-tab-bar.png" />
 </Frame>
 
 <a id="the-monitoring-sidebar" />
 ### 监控侧边栏
 
-**Tasks**、**Logs**、**Protocol**、**Network** 和 **Console** 组成一个_监控组_。固定该组后，它们会离开标签栏，移入可调整大小的右侧栏，这样你就可以在使用 Tools 或 Resources 时监视流量。拖动侧栏边缘即可将宽度调整为 320 至 720 像素。栏宽度和选中的监控标签会在重新加载后保留。
+**Tasks**、**Logs**、**Protocol**、**Network** 和 **Console** 组成一个_监控组_。固定该组后，它们会从标签栏移到右侧可调整大小的栏中，让你在 Tools 或 Resources 工作时也能监控流量。拖动栏的边缘可将宽度调整为 480 到 720 像素。窗口较窄时，上限会缩小，以便为主区域至少保留 768 像素。栏宽与所选监控标签页在重新加载后会保留。
 
-<Frame caption="固定在 Tools 屏幕旁并拖到最大宽度的监控侧边栏；Protocol 流中展开显示了工具调用的请求和响应。">
+侧栏中每个面板的页眉都有简短的筛选控件，排序、**Refresh**、**Clear** 和 **Export** 放在 **More actions** 菜单中。
+
+<Frame caption="The monitoring sidebar pinned beside the Tools screen and dragged to its full width, with the tool call's request and response expanded in the Protocol stream.">
   <img src="/images/inspector/web-monitor-sidebar.png" />
 </Frame>
+
+<a id="active-sessions" />
+
+## 活动会话
+
+网页后端会将每条连接作为会话保持打开，标签页关闭后会话仍可短暂保留。标签页关闭或重新加载时，后端保留会话 60 秒，使重新加载或 OAuth 重定向后可以恢复连接，之后才关闭会话并结束关联的 stdio 服务器进程。**Active Sessions** 列出后端为所有标签页保留的会话，便于找到失去标签页或服务器已崩溃的会话，并在无需重启 Inspector 的情况下结束它。
+
+点击页眉中的 **Active sessions** 打开列表，按钮位于 **Client settings** 左侧。
+
+<Frame caption="The Active sessions button, the network icon in the header beside the Client settings button.">
+  <img src="/images/inspector/web-active-sessions-button.png" />
+</Frame>
+
+每行显示服务器及其会话 ID、传输方式、状态、会话创建时间、标签页最后附加的时间（`now` 或 `never`），以及等候标签页读取的事件数量。
+
+| 状态 | 含义 |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| **This tab** | 当前标签页正在使用的会话，同时显示 **Attached**。 |
+| **Attached** | 目前有标签页连接到此会话。 |
+| **Detached** | 没有标签页连接。事件排队等待标签页重新连接或后端关闭会话。 |
+| **Closed** | 会话使用的传输已停止，例如 stdio 服务器进程已经退出或崩溃。 |
+
+<Frame caption="Sessions from a closed tab, another open tab, a browser that never opened its stream, a crashed server, and this tab.">
+  <img src="/images/inspector/web-active-sessions.png" />
+</Frame>
+
+**Terminate** 会关闭会话连接、结束其 stdio 服务器进程，并从列表移除会话。还连接到该会话的标签页会收到连接已结束的提示。刷新按钮会重新读取列表，**New tab** 则会打开另一个拥有独立会话的 Inspector 标签页。
+
+<Frame caption="The same list after terminating the session the other open tab was using.">
+  <img src="/images/inspector/web-active-sessions-terminated.png" />
+</Frame>
+
+<a id="one-held-connection-per-tab" />
+
+### 每个标签页保持一条连接
+
+浏览器针对每个主机只允许六条 HTTP/1.1 连接，由使用该源的所有标签页共享。因此，每个 Inspector 标签页只保持**一条**到后端的事件流，并将该标签页打开的所有会话通过这一条流路由。打开的标签页过多，仍可能用尽浏览器的连接池，此时浏览器会让请求排队。标签页检测到这种情况后，会打开 Active Sessions 并显示 **Browser connection limit reached** 警告。关闭另一个 Inspector 标签页后才能恢复正常操作。排队请求完成后，警告会消失。
+
+列表和结束操作使用后端路由 `GET /api/mcp/sessions` 与 `DELETE /api/mcp/sessions/<id>`。与其他 `/api` 路由一样，两者需要[会话令牌](#the-session-token)。
 
 <a id="servers" />
 ## 服务器
@@ -75,7 +117,7 @@ mcp-inspector --web --dev
 服务器列表的来源以及是否可编辑，取决于启动方式：
 
 | 启动方式                                    | 服务器列表                                                              | 可编辑？ |
-| -------------------------------------------- | ----------------------------------------------------------------------- | -------- |
+| -------------------------------------------- | ----------------------------------------------------------------------- | --------- |
 | `mcp-inspector --web`                        | 默认目录 `~/.mcp-inspector/mcp.json`，首次启动时创建                     | 是       |
 | `--catalog <path>`                           | 该文件；如果文件不存在，则使用示例服务器创建                            | 是       |
 | `--config <path>`                            | 该文件，只读（从不写入或创建）                                           | 否       |
@@ -91,14 +133,31 @@ mcp-inspector --web --dev
 - **声明的扩展**：Inspector 在 `capabilities.extensions` 中声明的扩展。一个用于调试的选项：服务器可能会根据你声明的扩展，合理地改变其注册内容。取消选中 Tasks 扩展，然后针对 `test-servers/configs/advertised-extensions-http.json` fixture 重新连接（设置方法见[在本地复现各个时代](/docs/draft/tools/inspector/protocol-eras#reproducing-each-era-locally)），即可观察到某个工具消失。
 - **根目录**：通过 `roots` 客户端能力声明的根目录。例如，`@modelcontextprotocol/server-filesystem` 会调用 `roots/list` 来了解其获准访问的目录。
 - **请求头**、**超时**和 **OAuth** 字段。请求头会按原样保存到目录中；OAuth 客户端密钥和 stdio `env:` 值会写入[机密信息存储](/docs/draft/tools/inspector/configuration#where-secrets-are-stored)。
-- **OAuth 设置**：客户端 ID 和密钥、可复制到预注册客户端的只读**重定向 URI**（取决于你打开 Inspector 时使用的来源）、**作用域**（以空格分隔）、**请求刷新令牌**、**清除时撤销令牌**、其他授权参数、授权和令牌 URL 覆盖，以及**权限不足响应**。最后一项决定 `403 insufficient_scope` 是触发[会话中途重新授权](/docs/draft/tools/inspector/authorization#mid-session-re-authorization)，还是直接显示错误。
+- **OAuth Settings**：客户端 ID 和密钥、复制到预注册客户端中的只读 **Redirect URI**（取决于打开 Inspector 的源及[回调路径](#client-settings)）、**Scopes**（以空格分隔）、**Request refresh token**、**Send scope on token refresh**、**Skip issuer metadata validation**（仅适用于可信且已知会发布不匹配签发者的授权服务器，例如 Microsoft Entra ID 的多租户端点）、**Use DPoP (sender-constrained tokens)**、**Revoke tokens on clear**、附加授权参数、覆盖授权与令牌 URL 的设置，以及 **Insufficient-scope response**，用于决定 `403 insufficient_scope` 是触发[提升授权](/docs/draft/tools/inspector/authorization#mid-session-re-authorization)还是直接显示错误。**Enterprise-managed authorization** 会通过 [Client Settings](#client-settings) 中设置的企业 IdP 路由连接，无需交互式登录。此模式额外提供 **Resource AS Client Private Key** 及用于固定签发者的 **Resource AS Expected Issuer**。**Clear stored OAuth state** 会清除服务器的令牌与客户端注册记录。
 - **逐页获取列表**：关闭时，连接时会自动聚合所有页面的列表结果；开启时，每个列表只加载第 1 页，并显示 **加载下一页** 控件以及“已加载 N 页”状态。可使用 `test-servers/configs/pagination-http.json` 复现，该配置会将 12 个工具、资源和提示分页为各三页。
 
 **服务器设置**、**客户端设置**以及**添加／编辑／克隆服务器**对话框底部的页脚会标明正在使用的机密信息存储方式，因此你输入机密信息时就能看到存放位置。如果机密信息仅存于内存（重启后丢失）、位于未加密文件、位于权限过宽的文件或位于无法读取的文件中，页脚会变为警告。
 
-<Frame caption="展开“声明的扩展”后的服务器设置。取消选中某个扩展会改变 Inspector 在连接时声明的内容。">
+<Frame caption="Server Settings with Advertised Extensions expanded. Unchecking one changes what the Inspector declares at connect.">
   <img src="/images/inspector/web-server-settings.png" />
 </Frame>
+
+<a id="clearing-oauth-state" />
+
+### 清除 OAuth 状态
+
+对于已保存 OAuth 凭据的服务器，**Clear OAuth** 有两个入口：页眉中断开连接按钮右侧的图标，以及服务器列表中卡片上的按钮。无论服务器是否已连接，两者都可使用，且会要求确认。清除操作会删除已保存的令牌和客户端注册记录，并结束活动会话；除非关闭了 **Revoke tokens on clear**，也会撤销授权。下次连接会重新运行授权流程。
+
+<a id="client-settings" />
+
+### 客户端设置
+
+页眉中的 **Client settings** 管理安装级配置，保存在 `client.json`（IdP 客户端密钥存入密钥存储），供所有服务器共用：
+
+- **Enterprise-Managed Authorization**：设置企业 IdP 的 **Issuer**、**IdP Client ID** 和 **IdP Client Secret**。各服务器从自己的 OAuth Settings 启用此功能。参阅[授权](/docs/draft/tools/inspector/authorization)。
+- **OAuth Client ID Metadata Document**：Inspector 在支持 CIMD 的授权服务器上用作客户端 ID 的 URL。
+- **OAuth Redirect**：授权服务器重定向回来的 **Callback path**，用于客户端注册信息列出默认路径 `/oauth/callback` 以外的路径时。下方会显示最终的重定向 URI。
+- **Webhook receiver (Events)**：Inspector 的 [Webhook 接收器](#events)的公开地址。此值不保存，只在当前进程运行期间有效。
 
 <a id="tools" />
 ## 工具
@@ -107,16 +166,30 @@ mcp-inspector --web --dev
 
 在现代版本的服务器上，此屏幕还会显示镜像的 `Mcp-Param-*` 标头、已排除的工具以及独立的 `-32602` 错误面板，相关内容均涵盖在[协议时代](/docs/draft/tools/inspector/protocol-eras#tools-mirrored-headers-and-excluded-tools)中。
 
-<Frame caption="一次工具调用及其呈现的结果。调用返回后，参数表单会折叠到结果面板中。">
+<Frame caption="A selected tool's input schema rendered as a form, with its required city and units arguments filled in, ready to execute or load test.">
   <img src="/images/inspector/web-tools.png" />
 </Frame>
+
+<a id="run-history" />
+
+### 运行历史
+
+每次调用都保存在表单和结果下方的 **History** 面板中，每个工具最多保存 20 次运行，包括结果、时间和耗时。历史属于当前会话，断开连接或切换服务器会清空历史。展开某次运行，可查看发送的参数和完整响应封装。**Re-run** 可将该次运行的参数重新载入表单并发送。勾选两次运行并选择 **Compare**，即可比较参数和结果的差异。
+
+当屏幕太窄，无法同时并排显示表单和结果时，结果会移到表单下方。Events 页面也以相同方式堆叠各列。
+
+<a id="load-testing" />
+
+### 负载测试
+
+点击 **Execute Tool** 旁的 **Load test** 会打开一个面板，使工具或粘贴的场景通过当前标签页的连接反复并发调用，最后显示延迟和错误率摘要。参阅[负载测试](/docs/draft/tools/inspector/load-testing#in-the-web-client)。
 
 <a id="resources" />
 ## 资源
 
 列出资源和资源模板及其 MIME 类型和描述，在选中时读取内容，并在支持订阅的服务器上提供**订阅**功能。订阅机制因时代而异；请参阅[资源订阅](/docs/draft/tools/inspector/protocol-eras#resource-subscriptions)。
 
-<Frame caption="一次资源读取，下方资源列表中列出了一个活动订阅。">
+<Frame caption="A resource read, with an active subscription listed below the resource list.">
   <img src="/images/inspector/web-resources.png" />
 </Frame>
 
@@ -125,9 +198,26 @@ mcp-inspector --web --dev
 
 列出带有参数的提示词模板，并呈现根据您提供的参数生成的消息，这是确认提示词是否产生预期结果的最快方式。
 
-<Frame caption="使用所提供参数呈现的提示词。">
+<Frame caption="A prompt rendered with the arguments supplied.">
   <img src="/images/inspector/web-prompts.png" />
 </Frame>
+
+<a id="events" />
+
+## 事件
+
+Events 标签页用于检查服务器的[事件扩展](/extensions/events/overview)（`io.modelcontextprotocol/events`）。仅在以新协议连接到已声明支持此扩展的服务器时显示，因为客户端在旧协议连接上不会发送 `events/*`。
+
+- **事件类型**：`events/list` 的结果，包含各事件类型的说明及支持的投递模式。若因 `x-mcp-header` 注解无效而排除某些类型，列表会注明原因。
+- **订阅表单**：显示该类型的输入和载荷模式、请求携带的头、参数表单、投递模式选择（只列出该类型支持的轮询、推送或 Webhook）以及所选模式的选项。如果表单与正在运行的订阅匹配，**Subscribe** 会变成 **Unsubscribe**。
+- **订阅**：每份订阅一张卡片，显示模式、状态和当前游标，并统计事件、缺口、错误、重连、重复及无效载荷。使用 **Stop**、**Resume** 和 **Remove** 管理，使用 **Filter Log** 仅查看该订阅的日志。
+- **事件实例**：按最新优先排列，每个载荷都以不执行的 JSON 文本显示，附带载荷模式验证标记，中间穿插缺口、错误、重连和终止标记。
+
+对于 **Webhook** 投递，Inspector 会生成签名密钥（可 **Copy** 和 **Regenerate**，在所有展示位置均打码，包括 Protocol 和 Network 标签页），并可在 UI 端口的 `POST /webhooks/events` 接收投递。服务器只会投递到公开的 `https` 地址，因此可以使用通向 UI 端口的隧道（`ngrok http 127.0.0.1:6274` 或 `cloudflared tunnel --url http://127.0.0.1:6274`），并通过 `--webhook-public-address`、`MCP_WEBHOOK_PUBLIC_ADDRESS` 或 **Client Settings → Webhook receiver (Events)** 提供隧道 URL。此后，订阅表单的 **Use the Inspector's receiver** 会自动填入回调地址。设置公开地址前，会显示 **Set a public address…**。更改地址不会迁移已有订阅，须取消后重新订阅。
+
+<Warning>
+  隧道会转发整个端口。在默认设置及 `--web` 下，通过隧道主机名到达的请求只能访问 Webhook 接收器和 `/healthz`。请勿将隧道主机名加入 `MCP_INSPECTOR_ALLOWED_HOSTS` 或 `ALLOWED_ORIGINS`，否则任何拥有 URL 的人都能访问页面及其 API 令牌。也请勿在隧道后方使用 `--dev`。
+</Warning>
 
 <a id="apps" />
 ## 应用
@@ -139,7 +229,11 @@ mcp-inspector --web --dev
 - 默认情况下，沙箱 URL 在绑定地址上是纯 `http`，因此 `https://` Inspector页面会阻止框架作为混合内容。无论页面是通过代理还是通过 `INSPECTOR_TLS_KEY_PATH` 和 `INSPECTOR_TLS_CERT_PATH`（仅覆盖 UI 侦听器），这都适用。在 TLS 反向代理后面，将 `MCP_SANDBOX_FULL_ADDRESS`（和 `MCP_APP_ORIGIN_FULL_ADDRESS`）设置为浏览器到达每个侦听器的公共 `https://` 地址。两者都不能与 Inspector UI 共享同源；这样做的值将被忽略并发出警告。
 有关以 CLI 优先的自动化审查流程，请参阅 [食谱](/docs/draft/tools/inspector/recipes#reviewing-an-mcp-app)。
 
-<Frame caption="在沙盒框架中渲染的 MCP 应用，下方显示应用自身的日志。">
+宿主执行应用获得的权限。若视图通过 `tools/call` 请求的工具的 `_meta.ui.visibility` 不包含 `"app"`，或服务器未列出该工具，请求会在抵达服务器前以 `-32602` 被拒绝。如果框架试图导航离开宿主加载的文档，宿主会移除它并说明原因。
+
+See [Recipes](/docs/draft/tools/inspector/recipes#reviewing-an-mcp-app) for the CLI-first automated review flow.
+
+<Frame caption="An MCP App rendered in its sandboxed frame, with the app's own logs below it.">
   <img src="/images/inspector/web-apps.png" />
 </Frame>
 
@@ -152,9 +246,9 @@ mcp-inspector --web --dev
 - **网络**：SSE 和 Streamable HTTP 服务器的 HTTP 层。包括状态码、请求和响应标头以及正文。在现代连接中，标准化的 `Mcp-*` 标头会突出显示，并对哨兵值进行解码。
 - **控制台**：已连接的 stdio 服务器进程的 `stderr`，大多数 stdio 服务器会在此输出自身的诊断信息。
 
-Network 请求头和正文中的机密信息会被遮盖，并提供显示原文的控件；Protocol 和 Console 会按发送时的内容显示流量。条目可以清除或导出。
+Network 中的凭据请求头和正文值显示为 `••••••••`，每个正文及请求头表各有 **Reveal** 切换开关。日志本身会按原样保存内容。**Export** 会导出经过打码的副本。捕获记录时便会移除 URL 中的凭据查询参数、Webhook 签名密钥及被截断的 JSON 正文，无法显示这些内容。Protocol 与 Console 会按发送时的样子显示其余流量。条目可以清除或导出。
 
-<Frame caption="展开某个条目后的“协议”标签页，显示完整的 JSON-RPC 交换内容。">
+<Frame caption="The Protocol tab with an entry expanded, showing the full JSON-RPC exchange.">
   <img src="/images/inspector/web-protocol.png" />
 </Frame>
 
@@ -168,7 +262,7 @@ http://127.0.0.1:6274/?serverUrl=<url>&transport=http|sse&autoConnect=<token>
 ```
 
 | 参数          | 含义                                                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------------------- |
+| ------------- | -------------------------------------------------------------------------------------------------------------- |
 | `serverUrl`   | MCP 服务器 URL。仅限 `http:` / `https:`；构造的 `javascript:` 或 `file:` 值会被拒绝。                          |
 | `transport`   | `http`（默认）或 `sse`。                                                                                       |
 | `autoConnect` | **必需的 CSRF 门控。** 必须等于每次启动时的会话令牌，只有启动服务器的对象知道该令牌。                         |

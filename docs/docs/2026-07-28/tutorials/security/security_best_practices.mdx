@@ -9,10 +9,7 @@ description: MCP 实现的安全注意事项、攻击向量和最佳实践
 <a id="purpose-and-scope" />
 ### 目的和范围
 
-本文档为模型上下文协议（MCP）提供安全考量，并作为
-[MCP 授权](/specification/latest/basic/authorization)
-规范的补充。本文档识别了特定于 MCP 实现的安全风险、攻击向量
-和最佳实践。
+本文给出模型上下文协议（MCP）的安全注意事项，补充 [MCP 授权](/specification/2026-07-28/basic/authorization)规范，并说明 MCP 实现特有的安全风险、攻击面和最佳实践。
 
 本文档的主要受众包括实现
 MCP 授权流程的开发者、MCP 服务器运营者，以及评估基于 MCP 的系统的安全
@@ -32,6 +29,12 @@ API 的 MCP 代理服务器，制造
 “[困惑代理](https://en.wikipedia.org/wiki/Confused_deputy_problem)”
 漏洞。此攻击允许恶意客户端通过利用静态客户端 ID、动态客户端注册和
 同意 cookie 的组合，在未获得用户适当同意的情况下获取授权码。
+
+<Note>
+
+动态客户端注册自协议版本 `2026-07-28` 起[弃用](/specification/2026-07-28/deprecated)。仍支持该机制的 MCP 代理服务器依旧受此风险影响。
+
+</Note>
 
 <a id="terminology" />
 #### 术语
@@ -136,22 +139,22 @@ sequenceDiagram
 当 MCP 代理服务器使用静态客户端 ID 与
 第三方授权服务器进行认证时，以下攻击就成为可能：
 
-1、用户通过MCP代理服务器正常认证访问
-   第三方API
 2. 在此流程中，第三方授权服务器设置cookie
    在用户代理上指示同意静态客户端 ID
 3. 攻击者随后向用户发送包含以下内容的恶意链接：
    精心制作的授权请求，其中包含恶意重定向 URI
    以及新的动态注册的客户端 ID
-4.当用户点击链接时，他们的浏览器仍然同意
-   来自先前合法请求的 cookie
-5、第三方授权服务器检测到cookie，跳过
-   同意屏幕
-6、MCP授权码重定向到攻击者的服务器
-   （在恶意`redirect_uri`参数中指定
-   [动态客户端注册](/specification/latest/basic/authorization/client-registration#dynamic-client-registration))
-7、攻击者用窃取的授权码交换访问权限
-   未经用户明确批准的 MCP 服务器的令牌
+3. An attacker later sends the user a malicious link containing a
+   crafted authorization request which contains a malicious redirect URI
+   along with a new dynamically registered client ID
+2. 在此流程中，第三方授权服务器设置cookie
+   在用户代理上指示同意静态客户端 ID
+3. 攻击者随后向用户发送包含以下内容的恶意链接：
+   精心制作的授权请求，其中包含恶意重定向 URI
+   以及新的动态注册的客户端 ID
+6. 如果[动态客户端注册](/specification/2026-07-28/basic/authorization/client-registration#dynamic-client-registration)未能验证 `redirect_uri`，MCP 授权码可能被发送到未经授权的服务器
+8. 攻击者现在可以访问第三方 API 作为受损的
+   用户
 8. 攻击者现在可以访问第三方 API 作为受损的
    用户
 
@@ -271,8 +274,6 @@ OAuth `state` 参数对于防止授权码
 在用户于 MCP 服务器的授权端点批准同意界面
 之前，包含 `state` 值的同意 cookie 或会话 **不得** 被设置。
 
-在同意批准之前设置该 cookie 会使同意界面失效，因为攻击者可以通过构造恶意授权请求来绕过它。
-
 <a id="token-passthrough" />
 ### 令牌透传
 
@@ -286,7 +287,7 @@ OAuth `state` 参数对于防止授权码
 <a id="risks" />
 #### 风险
 
-令牌透传在 [授权规范](/specification/latest/basic/authorization) 中被明确禁止，因为它会引入多种安全风险，包括：
+[授权规范](/specification/2026-07-28/basic/authorization)明确禁止令牌透传，因为它会带来若干安全风险，例如：
 
 - **绕过安全控制**
   - MCP 服务器或下游 API 可能会实现重要的安全控制，例如速率限制、请求验证或流量监控，这些控制依赖于令牌受众或其他凭证约束。如果客户端可以直接从下游 API 获取并使用令牌，而无需 MCP 服务器正确验证它们或确保令牌是为正确的服务签发的，就会绕过这些控制。
@@ -375,9 +376,6 @@ sequenceDiagram
 
 <a id="mitigation-2" />
 #### 缓解措施
-
-部署到服务器上的 MCP 客户端 **MUST** 考虑 SSRF 风险，并在
-获取 OAuth 相关 URL 时实施适当的缓解措施。
 
 哪些防护措施合适取决于你的网络环境。
 
@@ -514,8 +512,6 @@ MCP 服务器 **SHOULD** 在服务器端将句柄与经过身份验证的用户�
 可以是用户下载并执行的服务器、用户自己编写的服务器，
 或通过客户端的配置流程安装的服务器。
 
-这些服务器可能直接访问用户的系统，也可能被用户机器上运行的其他进程访问，因此很容易成为攻击目标。
-
 <a id="attack-description-3" />
 #### 攻击描述
 
@@ -571,7 +567,7 @@ MCP 客户端**应该**实现额外的检查和防护措施，以缓解潜在的
 - 使用适合平台的沙箱技术（容器、chroot、应用沙箱等）
 - 保持沙箱方案为最新，以应对新出现的漏洞
 
-面向本地运行的 MCP 服务器**应该**实现一些措施，以防止恶意进程未经授权使用：
+如果 MCP 服务器设计为在本地运行，开发者**应**采取措施，阻止恶意进程未经授权使用服务器：
 
 - 使用 `stdio` 传输以将访问限制为仅 MCP 客户端
 - 如果使用 HTTP 传输，则限制访问，例如：
@@ -735,8 +731,6 @@ MCP 客户端**应当**实施纵深防御措施：
 <a id="attack-description-6" />
 #### 攻击描述
 
-一个 MCP 客户端在其生命周期内通常会与许多授权服务器交互。
-
 控制其中一个授权服务器的攻击者，可能会试图让客户端向其发送由另一个诚实授权服务器签发的授权码或令牌（这是一种混淆攻击，见
 [RFC9207 第 1 节](https://datatracker.ietf.org/doc/html/rfc9207#section-1)）。
 
@@ -747,8 +741,6 @@ MCP 客户端**应当**实施纵深防御措施：
 通过将响应绑定到客户端在重定向前记录的授权服务器来缓解此问题，因此授权码
 无法在意外的令牌端点兑换。仅靠 PKCE 不能防止这种攻击，因为客户端会将
 `code_verifier` 传输到攻击者的令牌端点。资源指示符在攻击者的授权服务器于请求到达诚实授权服务器之前拦截请求时也无济于事。
-
-这种缓解措施依赖于诚实的授权服务器发出 `iss`；对于不发出 `iss` 的诚实服务器，它不提供任何保护。
 
 <a id="localhost-redirect-uri-impersonation" />
 ### localhost 重定向 URI 冒充
@@ -813,8 +805,6 @@ MCP 客户端**应当**实施纵深防御措施：
 拦截）获取了一个携带广泛范围（`files:*`, `db:*`,
 `admin:*`）的访问令牌，这些范围之所以在一开始就被授予，是因为 MCP 服务器在 `scopes_supported` 中暴露了所有范围，而客户端将它们全部请求了。
 
-该令牌使其能够进行横向数据访问、权限链式提升，以及在不重新征得整个范围同意的情况下难以撤销。
-
 <a id="risks-5" />
 #### 风险
 
@@ -865,8 +855,6 @@ MCP 客户端**应当**实施纵深防御措施：
 参数时，
 [范围选择策略](/specification/2026-07-28/basic/authorization#scope-selection-strategy)
 会指导客户端回退为请求 `scopes_supported` 中列出的所有范围。该方法适应了 MCP 客户端通用型的特征，因为它们通常缺乏领域特定知识，无法就单个范围的选择做出明智决定。
-
-请求所有可用范围使授权服务器和最终用户能够在同意过程中确定适当的权限，从而在遵循最小权限原则的同时，尽量减少用户摩擦。
 
 <Note>
   跨操作的范围累积是客户端的责任。客户端在发起重新授权时，**SHOULD** 计算先前请求的范围与新挑战范围的并集，正如 [Step-Up

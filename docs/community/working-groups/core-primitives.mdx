@@ -1,0 +1,111 @@
+---
+title: 核心原语章程
+description: MCP 核心原语工作组章程。
+---
+
+<a id="group-type" />
+
+## 组类型
+
+**工作组**
+
+<a id="mission-statement" />
+
+## 使命
+
+核心原语工作组协调改进 MCP 核心原语的提案。[路线图](/development/roadmap#4-improved-primitives)将该组列在“改进原语”优先领域下。工作组当前关注工具结果的结构、稳定性与受众。
+
+<a id="scope" />
+
+## 适用范围
+
+<a id="in-scope" />
+
+### 范围内
+
+工作组目前聚焦工具结果中的三个问题：
+
+- **工具结果结构**：结果契约通过 `content`、`structuredContent`、`outputSchema` 及受众注解同时表达格式与受众。规范、扩展及宿主文档对如何处理结果的指引存在冲突。工作涉及显式选择结果、使路由不依赖格式，以及让客户端能在生成代码前发现返回类型。问题说明见正在审查的 [core-primitives-wg#2](https://github.com/modelcontextprotocol/core-primitives-wg/pull/2)。
+- **工具结果稳定性**：客户端实现无法获得工具结果类型的稳定性保证。相同的工具与输入，可能因调用、时间或客户端不同而生成不同的结果模式。工作涉及定义结果类型的稳定性，为类型设定可比较并固定的标识，以及对兼容性或破坏性模式变更进行分类和发出信号。
+- **工具结果受众**：`content` 和 `structuredContent` 只编码结果格式，未指定传递目标。模型、程序代码、MCP App 视图和用户可能各自需要同一次调用中的不同数据。工作涉及在结果契约中分别表达受众与格式。
+
+路线图还把原语注解交给了该组：判断[内容注解](/specification/2026-07-28/server/resources#annotations)是否适用于工具结果和资源，若无用则将其弃用。
+
+路线图中的其余优先事项由工作组自行界定。
+
+<a id="out-of-scope" />
+
+### 范围外
+
+- **渐进式发现**：由[渐进式披露工作组](/community/working-groups/progressive-disclosure)负责。
+
+<a id="related-groups" />
+
+### 相关组
+
+- **[渐进式披露工作组](/community/working-groups/progressive-disclosure)**：负责同一优先领域中的渐进式发现事项，使客户端能按需了解服务器的工具及资源。
+- **[文件上传工作组](/community/working-groups/file-uploads)**：路线图将该组负责的限定范围文件操作及类似文件系统的资源语义列在同一优先领域。
+
+<a id="leadership" />
+
+## 负责人
+
+| 角色 | 姓名 | 组织 | GitHub | 任期 |
+| ---- | ----------------- | ------------ | ---------------------------------------- | --------------- |
+| 负责人 | Kurtis Van Gent | Google | [@kurtisvg](https://github.com/kurtisvg) | 待确认 |
+| 负责人 | David Soria Parra | Anthropic | [@dsp-ant](https://github.com/dsp-ant) | 待确认 |
+
+## 权限与决策权
+
+| 决策类型 | 决策权限 |
+| ----------------------------------- | ------------------------------------------------------ |
+| 会议安排及排期 | 工作组负责人自主决定 |
+| 工作组内的提案优先级 | 工作组负责人自主决定 |
+| 范围内 SEP 的分类与关闭 | 工作组负责人自主决定，须记录理由 |
+| 范围内的技术设计 | 工作组达成共识 |
+| 规范变更（新增） | 工作组达成共识 → 核心维护者批准 |
+| 规范变更（破坏性或根本性） | 工作组达成共识 → 核心维护者批准并开展更广泛的审查 |
+| 扩大范围 | 须经核心维护者批准 |
+| 批准工作组成员 | 工作组成员提供支持 |
+
+<a id="operations" />
+
+## 运作
+
+| 会议 | 频率 | 时长 | 目的 |
+| --------------- | --------- | ---------- | ------------------------------------- |
+| 工作会议 | 每周 | 60 分钟 | 技术讨论、提案审查 |
+
+会议列在[社区日历](https://meet.modelcontextprotocol.io/tag/core-primitives-wg)上。
+
+仓库：[modelcontextprotocol/core-primitives-wg](https://github.com/modelcontextprotocol/core-primitives-wg)。
+
+Discord：`#core-primitives-wg`。
+
+## 交付成果与成功指标
+
+<a id="active-work-items" />
+
+### 进行中的事项
+
+| 事项 | 状态 | 目标日期 | 推动者 |
+| --------------------- | ---------------------------------- | --------------- | ----------------- |
+| 工具结果结构 | 问题说明已批准 | 待确认 | Kurtis Van Gent |
+| 工具结果稳定性 | 问题说明正在征求反馈 | 待确认 | David Soria Parra |
+| 工具结果受众 | 待确认 | 待确认 | 待确认 |
+
+提案在 [core-primitives-wg 仓库](https://github.com/modelcontextprotocol/core-primitives-wg)中制定。
+
+<a id="success-criteria" />
+
+### 成功标准
+
+由负责人界定。
+
+<a id="changelog" />
+
+## 变更日志
+
+| 日期 | 变更 |
+| ---------- | --------------- |
+| 2026-11-11 | 初版章程 |

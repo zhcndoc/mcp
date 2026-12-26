@@ -4,7 +4,6 @@ title: 标准输入输出
 
 <div id="enable-section-numbers" />
 
-在 **stdio** 传输中，客户端将 MCP 服务器作为子进程启动。  
 两端通过该子进程的标准流进行通信：
 
 - 服务器从 `stdin` 读取 JSON-RPC 消息，并向 `stdout` 写入 JSON-RPC 消息。
@@ -32,7 +31,6 @@ title: 标准输入输出
 3. 为一个活跃的 [`subscriptions/listen`][subscriptions-listen] 请求而投递的 _notifications_。客户端 **必须** 使用 `_meta` 中的 `io.modelcontextprotocol/subscriptionId` 字段来关联这些消息；参见 [`SubscriptionsListenRequest`][subscriptions-listen-request]。
 
 服务器 **不得** 向 `stdout` 写入 JSON-RPC _requests_。  
-服务器到客户端的交互通过 [`InputRequiredResult`][mrtr-input-required] 回复来承载；参见 [多轮往返请求][mrtr]。
 
 [mrtr]: /specification/draft/basic/patterns/mrtr
 [mrtr-input-required]: /specification/draft/basic/patterns/mrtr#inputrequiredresult
@@ -48,7 +46,7 @@ optional client identity live in
 the method name and arguments live where JSON-RPC puts them. There is no
 header layer.
 
-[meta-fields]: /specification/draft/basic/index#meta
+[meta-fields]: /specification/draft/basic/index#_meta
 
 ## 取消
 
@@ -75,9 +73,10 @@ header layer.
 如果服务器进程意外退出，客户端 **应当** 重新启动它。由于协议是无状态的，任何进行中的请求都会直接丢失，客户端可以在新的进程上重试这些请求。活跃的 [`subscriptions/listen`][subscriptions-listen] 流在重启后也必须重新建立。
 
 [sigterm]: https://pubs.opengroup.org/onlinepubs/9699919799/basedefs/signal.h.html
-[sigkill]: https://pubs.opengroup.org/onlinepubs/9699919799/basedefs/signal.h.html
 [terminateprocess]: https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess
 [job-objects]: https://learn.microsoft.com/windows/win32/procthread/job-objects
+
+<a id="backward-compatibility" />
 
 ## 向后兼容性
 

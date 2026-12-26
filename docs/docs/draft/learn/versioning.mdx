@@ -39,9 +39,11 @@ weight: 10
 当前已弃用的特性列在
 [已弃用特性注册表](/specification/draft/deprecated)中。
 
+<a id="negotiation" />
+
 ## 协商
 
-每个请求都会通过其 `io.modelcontextprotocol/protocolVersion` 键在其 [`_meta`](/specification/draft/basic/index#meta) 字段中声明它正在使用的协议版本，而服务器会独立地接受或拒绝每个请求。在 Streamable HTTP 上，同样的值也会携带在 [`MCP-Protocol-Version` 头部](/specification/draft/basic/transports/streamable-http#protocol-version-header) 中。客户端和服务器**可以**同时支持多个协议版本。
+每个请求通过 [`_meta`](/specification/draft/basic/index#_meta) 字段中的 `io.modelcontextprotocol/protocolVersion` 键声明所用的协议版本，服务器独立接受或拒绝每个请求。在 Streamable HTTP 上，[`MCP-Protocol-Version` 头](/specification/draft/basic/transports/streamable-http#protocol-version-header)也携带同一值。客户端和服务器**可以**同时支持多个协议版本。
 
 如果服务器不支持所请求的版本，它会返回一个 [`UnsupportedProtocolVersionError`](/specification/draft/basic/versioning#protocol-version-negotiation)，并列出它支持的版本。然后客户端可以使用双方都支持的版本重试请求；如果不存在这样的版本，则向用户显示错误。
 

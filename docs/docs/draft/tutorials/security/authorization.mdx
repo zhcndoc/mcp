@@ -11,17 +11,18 @@ MCP 授权遵循 [OAuth 2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oa
 ## 何时应该使用授权？
 
 对于 MCP 服务器，授权是**可选**。强烈建议在以下情况下使用：
+
 - 您的服务器处理特定于用户的数据，例如电子邮件、文档或数据库
 - 您需要审核谁执行了哪些操作
 - 您的服务器授予对其 API 的访问权限，需要用户同意
 - 您正在构建具有严格访问控制的企业环境
 - 您想要限制或跟踪每个用户的使用情况
+
 <Tip>
 **本地 MCP 服务器的授权**
 
 本指南中的 OAuth 流程适用于基于 HTTP 的传输。使用 [stdio 传输](/specification/draft/basic/transports/stdio) 的服务器应改为从环境中检索凭据。它们在本地运行，因此还可以使用服务器中嵌入的库中的凭据。
 
-而 OAuth 流程则是为基于 HTTP 的传输而设计的，在这种情况下，MCP 服务器是远程托管的，客户端使用 OAuth 来建立用户已被授权访问该远程服务器。
 </Tip>
 
 <a id="the-authorization-flow-step-by-step" />
@@ -42,7 +43,7 @@ sequenceDiagram
     M-->>C: authorization_servers, scopes_supported
     C->>A: GET authorization server metadata
     A-->>C: Endpoints and capabilities
-    Note over C,A: Client identifies itself:<br/>pre-registered ID, metadata document, or DCR
+    Note over C,A: Client identifies itself:<br/>pre-registered ID or metadata document
     Note over C: Record the issuer
     C->>B: Open authorization URL<br/>(PKCE challenge, resource, scope)
     B->>A: User logs in and consents
@@ -68,6 +69,7 @@ WWW-Authenticate: Bearer resource_metadata="https://your-server.com/.well-known/
 客户端应请求挑战中指定的范围。如果挑战未指定任何内容，则应请求 PRM 文档 `scopes_supported` 中的所有内容。如果也缺少该参数，则会省略 `scope` 参数。参见[范围选择策略](/specification/draft/basic/authorization#scope-selection-strategy)。
 
 服务器必须包含 `resource_metadata` 指针或通过众所周知的 URI 提供 PRM 文档。它可以两者兼得。当指针丢失时，客户端首先尝试 `/.well-known/oauth-protected-resource`，然后尝试 MCP 端点的路径。然后它尝试使用相同的 URL（不带路径）。请参阅[受保护资源元数据发现要求](/specification/draft/basic/authorization/authorization-server-discovery#protected-resource-metadata-discovery-requirements)。
+
 </Step>
 
 <Step title="受保护的资源元数据发现">
@@ -82,6 +84,7 @@ WWW-Authenticate: Bearer resource_metadata="https://your-server.com/.well-known/
 ```
 
 `resource` 标识您的 MCP 服务器。使用客户端连接到的确切 URL。 [RFC 9728 第 3.3 节](https://datatracker.ietf.org/doc/html/rfc9728#section-3.3) 规定客户端不得使用 `resource` 不匹配的文档。
+
 </Step>
 
 <Step title="授权服务器发现">
@@ -103,8 +106,10 @@ WWW-Authenticate: Bearer resource_metadata="https://your-server.com/.well-known/
 ```
 
 客户端必须检查以下两个值：
+
 - `issuer` 必须与用于构建元数据 URL 的颁发者标识符相同。如果不是，客户不得使用该文档。
 - `code_challenge_methods_supported` 必须存在。如果不存在，客户端必须拒绝继续，因为授权服务器不支持 PKCE。
+
 </Step>
 
 <Step title="客户注册">
@@ -112,6 +117,7 @@ WWW-Authenticate: Bearer resource_metadata="https://your-server.com/.well-known/
   [客户注册]中总结了选项
   方法](#client-registration-approaches)。
 </Step>
+
 <Step title="用户授权">
 客户端在 `authorization_endpoint` 处打开浏览器。该请求包括 [PKCE](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-7.5.2) `code_challenge` 和 `resource` 参数 ([RFC 8707](https://datatracker.ietf.org/doc/html/rfc8707))，设置为 MCP 服务器的 URL：
 
@@ -189,6 +195,7 @@ WWW-Authenticate: Bearer error="insufficient_scope",
 ```
 
 然后，客户端应启动[逐步授权流程](/specification/draft/basic/authorization#step-up-authorization-flow)。它请求挑战中的范围以及之前请求的范围，并且应该限制重试的频率。
+
 </Step>
 </Steps>
 
@@ -196,12 +203,19 @@ WWW-Authenticate: Bearer error="insufficient_scope",
 ## 客户注册方法
 
 | Approach                         | 何时使用                                                                           |
-| -------------------------------- | ------------------------------------------------------------------------------------- |
+| -------------------------------- | ---------------------------------------------------------------- |
 | **Pre-registration**             | 客户端已经拥有此授权服务器的凭据                      |
 | **客户端 ID 元数据文档** | 客户端和服务器没有先前的关系（最常见）                            |
-| **动态客户注册**  | 已弃用。对于不支持客户端 ID 元数据文档的授权服务器 |
 
-支持这三种方法的客户端应该按顺序尝试它们。如果没有可用的，则应要求用户输入客户端信息。请参阅[客户注册](/specification/draft/basic/authorization/client-registration)。
+如果客户端两者都支持，请按上述顺序尝试。如果都不可用，客户端应让用户输入在授权服务器上注册的客户端 ID，以及客户端密钥（如有）。参阅[客户端注册](/specification/draft/basic/authorization/client-registration)。
+
+<Warning>
+
+动态客户端注册（DCR）自协议版本 `2026-07-28` 起[弃用](/specification/draft/deprecated)。新实现应改用[客户端 ID 元数据文档](#client-id-metadata-documents)（CIMD）。
+
+在要求用户提供客户端 ID 和密钥前，现有客户端可[回退到 DCR](/specification/draft/basic/authorization/client-registration#dynamic-client-registration)。前提是授权服务器不支持 CIMD，且允许客户端通过其 `registration_endpoint` 在运行时注册。
+
+</Warning>
 
 <a id="client-id-metadata-documents" />
 ### 客户端 ID 元数据文档
@@ -228,58 +242,46 @@ URL 必须使用 `https` 并包含路径，例如 `/oauth/client-metadata.json`�
 
 客户端 ID 以及凭据（如果需要）是提前设置的。它们可以内置到客户端中或由用户输入。
 
-<a id="dynamic-client-registration" />
-### 动态客户端注册
-
-<Warning>
-  动态客户端注册 (DCR) 已弃用。新的实施应该
-  请改用客户端 ID 元数据文档。 DCR 仍可向后使用
-  与不支持它们的授权服务器的兼容性。
-</Warning>
-使用 [DCR](https://datatracker.ietf.org/doc/html/rfc7591)，客户端将其元数据发布到授权服务器的 `registration_endpoint` 并接收客户端 ID。客户必须包含适当的 `application_type`：
-
-```json
-{
-  "client_name": "Example MCP Client",
-  "redirect_uris": ["http://127.0.0.1:8090/callback"],
-  "grant_types": ["authorization_code", "refresh_token"],
-  "response_types": ["code"],
-  "token_endpoint_auth_method": "none",
-  "application_type": "native"
-}
-```
-
-预注册凭证和 DCR 凭证属于颁发它们的授权服务器。客户必须按 `issuer` 存储它们，并且不得将它们与其他容器一起使用。请参见[授权服务器绑定](/specification/draft/basic/authorization/client-registration#authorization-server-binding)。
+凭据属于签发它的授权服务器。客户端必须按 `issuer` 保存凭据，且不得用于其他授权服务器。参阅[授权服务器绑定](/specification/draft/basic/authorization/client-registration#authorization-server-binding)。
 
 <a id="choosing-an-authorization-server" />
 ## 选择授权服务器
 
-使用现有的身份提供商或授权服务器产品。客户端注册发生在客户端和授权服务器之间，因此您的 MCP 服务器不需要 CIMD 或 DCR 代码。
+使用已有的身份提供商或授权服务器产品。客户端注册在客户端和授权服务器之间完成，MCP 服务器无需实现注册代码。
 
 在选择之前请检查以下几点：
+
 - **受众。** 您的 MCP 服务器必须拒绝未为其颁发的令牌。来自客户端的 `resource` 值应该成为令牌的受众，这是 JWT 中的 `aud` 声明。某些产品需要为此进行设置，或者让您在范围内配置受众。其他人总是使用自己的标识符。在这种情况下，请将受众与该标识符进行比较，并将服务器的 URL 保留为 PRM `resource`。该标识符必须仅属于该 MCP 服务器，因此不要在服务器之间共享一个应用程序注册。
 - **元数据。** 它必须通过 RFC 8414 或 OpenID Connect Discovery 提供元数据。元数据必须包含 `code_challenge_methods_supported`。看一下真实的文档，因为有些产品支持PKCE，但忽略了这个值，遵循规范的客户端就会拒绝连接。
 - **CIMD。** 它应该支持 CIMD，它以 `client_id_metadata_document_supported` 进行宣传。在某些产品中，您必须启用此功能，或列出您接受的客户端域。
-- **令牌格式。** 下面的示例需要签名的 JWT 访问令牌。否则，您需要一个内省端点。
+- **令牌格式**。以下示例需要带签名的 JWT 访问令牌。否则须采用其他方式验证令牌，例如供应商 SDK 或内省端点。
 - **公共客户。** 许多 MCP 客户没有秘密。授权服务器必须接受它们，并且其 `token_endpoint_auth_methods_supported` 应包含 `none`。
 - **范围。** 定义一个范围（例如 `mcp:tools`）并使其可供将连接的客户端使用。某些产品会在范围名称中添加前缀。如果您是这样，请在示例中使用 `mcp:tools` 的所有地方使用全名。如果定义多个范围，请阅读[范围最小化](/docs/draft/tutorials/security/security_best_practices#scope-minimization)，并仅列出 `scopes_supported` 中基本使用所需的范围。
 - **令牌生命周期。** 访问令牌的生命周期应该是短暂的，因为被盗的令牌在过期之前一直有效。授权服务器必须为公共客户端轮换刷新令牌。
 - **响应中的发行人。** 它应该在授权响应中返回 `iss`。如果是，则必须通告 `authorization_response_iss_parameter_supported`。
+
 <Tip>
+**Testing Locally**
+
 **本地测试**
 您可以在自己的计算机上运行授权服务器。例如，[Keycloak](https://www.keycloak.org/securing-apps/mcp-authz-server) 对 CIMD 和资源指标提供实验性支持。要启用两者，请以 `--features=cimd,resource-indicators` 启动。然后，您必须为 CIMD 创建客户端策略，并将服务器的 URL 添加到其资源指示符允许列表中。
+
 </Tip>
 
 <a id="implementation-example" />
 ## 实现示例
 
 以下示例保护具有一种工具 `add` 的 MCP 服务器。每个服务器都在 `http://localhost:3000/mcp` 上运行，需要 `mcp:tools` 范围，并接受使用 RS256 签名的 JWT 访问令牌。在运行之前，请更改这些值：
+
 - `ISSUER` 是授权服务器元数据中的确切 `issuer` 值。
 - `METADATA_URL` 是该元数据的 URL。如果颁发者有路径（如 `https://auth.example.com/tenant1`），则 RFC 8414 URL 为 `https://auth.example.com/.well-known/oauth-authorization-server/tenant1`，OpenID Connect URL 通常为 `https://auth.example.com/tenant1/.well-known/openid-configuration`。
 - `RS256`（C# 中的 `RsaSha256`）是签名算法。如果您的授权服务器使用不同的授权服务器，请更改它。在 Python 中，发布的密钥必须具有 `alg` 值。
 - `mcp:tools` 是所需的范围。
 - 预期受众是服务器 URL。如果您的授权服务器将自己的标识符放入 `aud` 中，请更改它。在 TypeScript 和 Python 中是 `audience` 选项，在 C# 中是 `ValidAudience` 选项。
 在 C# 示例中，前两个称为 `issuer` 和 `metadataUrl`。 TypeScript 和 Python 示例在启动时获取元数据，因此如果无法访问授权服务器，它们就会退出。
+
+In the C# example, the first two are called `issuer` and `metadataUrl`. The TypeScript and Python examples fetch the metadata at startup, so they exit if the authorization server can't be reached.
+
 <Tabs>
 <Tab title="打字稿">
 
@@ -418,11 +420,14 @@ app.listen(3000, "127.0.0.1", (error) => {
 - `createMcpExpressApp` 验证绑定到本地主机的服务器的 `Host` 和 `Origin` 标头。
 运行服务器：
 
+Run the server:
+
 ```bash
 npx tsx server.ts
 ```
 
 要要求单个工具的范围，请参阅 TypeScript SDK 文档中的[需要授权](https://ts.sdk.modelcontextprotocol.io/v2/serving/authorization)。
+
 </Tab>
 <Tab title="蟒蛇">
 
@@ -526,11 +531,14 @@ if __name__ == "__main__":
 - SDK 不会将 `scope` 置于其挑战之中。在 `401` 之后，客户端会在 `scopes_supported` 中找到范围。在 `403` 之后，某些客户端仅请求他们已有的范围，因此升级授权可能无法获得缺少的范围。
 运行服务器：
 
+Run the server:
+
 ```bash
 python server.py
 ```
 
 更多详情请参见Python SDK文档中的[授权](https://py.sdk.modelcontextprotocol.io/run/authorization/)。
+
 </Tab>
 <Tab title="C#">
 
@@ -684,26 +692,51 @@ public sealed class MathTools
 - [传输规范](/specification/draft/basic/transports/streamable-http) 要求服务器验证 `Origin` 标头。 SDK 不执行此操作，因此示例在中间件中执行此操作。
 运行服务器：
 
+Run the server:
+
 ```bash
 dotnet run
 ```
 
 有关使用 `[Authorize]` 的每个工具授权，请参阅 C# SDK 文档中的[身份和角色传播](https://csharp.sdk.modelcontextprotocol.io/concepts/identity/identity.html)。工具上失败的 `[Authorize]` 检查会返回 JSON-RPC 错误，并且不会返回 `403` 质询，因此客户端无法从中启动逐步授权。
+
 </Tab>
 </Tabs>
 
 <a id="opaque-tokens" />
 ### 不透明代币
 
-如果您的授权服务器颁发不透明令牌，请使用其[令牌自省](https://datatracker.ietf.org/doc/html/rfc7662) 端点，而不是验证 JWT。它的 URL 是元数据中的 `introspection_endpoint` 值。
+若授权服务器签发不透明令牌，请使用其提供的 SDK 或验证 API。如果它支持[令牌内省](https://datatracker.ietf.org/doc/html/rfc7662)，就会在元数据的 `introspection_endpoint` 列出内省端点。
 
-端点需要授权，因此您的 MCP 服务器需要在授权服务器上拥有自己的凭据。如果您使用 HTTP 基本身份验证，请首先对客户端 ID 和密钥进行表单编码。必须允许凭据内省该服务器的令牌。如果不是，则有效令牌的响应会将 `active` 设置为 `false`。
+<Note>
+  要调用内省端点，MCP 服务器须有自己的授权服务器凭据，且有权对为它签发的令牌进行内省。没有这一权限时，授权服务器可能会报告有效令牌处于非活动状态，不会返回错误。
+</Note>
 
-如果 `active` 是 `false`，则拒绝该令牌。如果是`true`，请在向SDK上报资源前检查`aud`是否包含预期受众。也检查 `scope` 和 `exp`。这些值在 RFC 中是可选的，因此请确保您的授权服务器返回它们，并拒绝缺少 `aud` 的令牌。如果无法到达端点或返回错误状态（即使是 `401`），请将其视为中断。
+使用内省时，响应须满足以下全部条件，否则应拒绝该令牌：
 
-如果您缓存令牌或结果，请加密令牌并在令牌过期之前删除每个条目。将服务器的凭据保存在秘密管理器中。
+| 字段 | 要求 |
+| -------- | ----------------------------------------------------------------------------- |
+| `active` | 必须为 `true`。 |
+| `aud` | 必须存在，且包含预期的受众，通常就是你的服务器 URL。 |
+| `exp` | 必须是未来的时间。 |
 
-在 TypeScript 和 Python 中，在验证器中进行调用。在 C# 中，将 `AddJwtBearer` 替换为支持自省的身份验证处理程序。
+缺少权限作用域时，无需直接拒绝令牌。将令牌的 `scope` 值传给 SDK。缺少作用域时，SDK 会返回 `403` 质询，让客户端能请求该作用域。如果直接拒绝令牌，会生成 `401`。
+
+<Note>
+  RFC 7662 将 `aud`、`scope` 和 `exp` 定义为可选字段。请确认授权服务器会返回它们，并启用缺失的字段。若响应缺少 `aud` 或 `exp`，应拒绝令牌。
+</Note>
+
+如果内省端点不可达或返回错误，向客户端响应 `5xx`。`401` 会让客户端要求用户重新登录。内省端点返回 `401` 也属于应返回 5xx 的情况，因为这表示授权服务器拒绝了 MCP 服务器的凭据。
+
+如果缓存令牌或结果，请加密令牌，并在令牌到期前删除相应条目。
+
+使用 TypeScript 与 Python SDK 时，在你的验证器中验证令牌。像上面的示例一样设置 `expectedResource`（TypeScript）或 `validate_token_resource`（Python）后，SDK 会比较验证器返回的 `resource` 值与服务器 URL。它不会检查令牌的受众，因此请在返回 `resource` 之前检查 `aud`。如果内省失败，请在验证器中抛出异常，客户端会收到 `5xx`。TypeScript 中所抛的异常不能是 `OAuthError`。在 Python 中请抛异常，避免返回 `None`。
+
+对于 C# 编写的 MCP 服务器，如果授权服务器提供 ASP.NET Core 库，请用它替代 `AddJwtBearer`。如果不提供且授权服务器支持内省，可使用 [`Duende.AspNetCore.Authentication.OAuth2Introspection`](https://www.nuget.org/packages/Duende.AspNetCore.Authentication.OAuth2Introspection) 软件包中的 `AddOAuth2Introspection`。采用该处理程序时：
+
+- 在 `OnTokenValidated` 事件中检查 `aud`，因为处理程序不验证该字段。
+- 在 `OnAuthenticationFailed` 中检查 `context.Error`。除非令牌已失效，否则抛出异常，让客户端收到 `500`。处理程序会对内省失败返回 `401`，与令牌失效时相同。
+- 在其他位置生成 `401` 与 `403` 质询，例如在 `IAuthorizationMiddlewareResultHandler` 中。该处理程序没有 `OnChallenge` 或 `OnForbidden` 事件，其 `401` 响应没有 `WWW-Authenticate` 头。
 
 <a id="deploying-beyond-localhost" />
 ### 部署到本地主机之外
@@ -713,10 +746,13 @@ dotnet run
 客户端必须通过 HTTPS 访问您的服务器。这些示例提供纯 HTTP，因此请将它们放在终止 TLS 并保留原始 `Host` 标头的反向代理或负载均衡器后面。如果它在同一台计算机上运行，请继续侦听本地主机并仅更改接受的主机和来源。
 
 这些示例仅在本地主机上侦听并拒绝带有任何其他 `Host` 标头的请求。配置您接受的主机和浏览器来源：
+
 - **TypeScript**：将 `host`、`allowedHosts` 和 `allowedOrigins` 传递给 `createMcpExpressApp`，并更改给 `app.listen` 的地址。这两个列表都采用不带方案或端口的主机名。如果没有浏览器客户端连接，请传递一个空的 `allowedOrigins` 列表，因为如果没有它，SDK 不会检查 `Origin`。设置 `NODE_ENV=production` 以便 Express 不向客户端发送堆栈跟踪。
 - **Python**：将 `host` 和 `TransportSecuritySettings` 对象作为 `transport_security` 传递到 `mcp.run`。从`mcp.server.transport_security`导入类，并设置其`allowed_hosts`和`allowed_origins`。如果您更改 `host` 并将其忽略，则 SDK 不会检查这两个标头。主机必须与 `Host` 标头完全匹配，包括端口（如果有），并且源必须包含其方案。以 `:*` 结束条目以接受任何端口。
 - **C#**：将给`app.Run`的URL更改为要监听的地址，例如`http://0.0.0.0:3000`。更改`allowedOrigins`（其条目包含方案）和`allowedHosts`（其条目不包含方案或端口）。
 接受来源不会启用 CORS。在浏览器中运行的客户端还需要 CORS 中间件，该中间件在身份验证之前应答预检请求并公开 `WWW-Authenticate` 标头。
+
+Accepting an origin doesn't enable CORS. Clients that run in a browser also need CORS middleware that answers preflight requests before authentication and exposes the `WWW-Authenticate` header.
 
 此协议修订版没有会话，因此如果您的服务器仅支持此修订版，请忽略 `Mcp-Session-Id` 标头。如果它也接受较旧的客户端，则切勿使用会话 ID 作为呼叫者身份的证明。请参阅 2025 年 11 月 25 日文档中的[会话劫持](/docs/2025-11-25/tutorials/security/security_best_practices#session-hijacking)。
 
@@ -734,7 +770,7 @@ curl http://localhost:3000/.well-known/oauth-protected-resource/mcp
 
 同时打开您的 `METADATA_URL` 并检查它是否包含 `code_challenge_methods_supported`。有些客户端在没有它的情况下工作，而另一些则拒绝连接。
 
-然后使用 [MCP Inspector](/docs/draft/tools/inspector/authorization) 运行完整流程，这需要 Node.js 22.19 或更高版本。以下命令打开浏览器进行登录并调用该工具：
+接着通过 [MCP Inspector](/docs/draft/tools/inspector/authorization) 运行完整流程，它需要 Node.js 22.23.4+、24.22.1+ 或 26.12.1+。下列命令会运行登录流程并调用工具：
 
 ```bash
 npx @modelcontextprotocol/inspector --cli http://localhost:3000/mcp --transport http \
@@ -745,30 +781,37 @@ npx @modelcontextprotocol/inspector --cli http://localhost:3000/mcp --transport 
 
 `--protocol-era modern` 使 Inspector 使用 2026-07-28 协议。
 
-Inspector的重定向 URI 是 `http://127.0.0.1:6276/oauth/callback`。 `--client-metadata-url` 是您托管的元数据文档的 URL，此重定向 URI 位于其 `redirect_uris` 中。如果您的授权服务器支持 DCR 并接受来自您计算机的注册，则可以忽略此选项。对于预先注册的客户端，注册重定向 URI 并使用 `--client-id` 代替，如果客户端有密钥，则使用 `--client-secret`。
+Inspector 的默认重定向 URI 是 `http://127.0.0.1:6276/oauth/callback`，可以用 `--callback-url` 更改，地址必须是回环地址。`--client-metadata-url` 是你托管的元数据文档 URL，该文档的 `redirect_uris` 中要包含此重定向 URI。授权服务器必须能读取它。对于预注册客户端，请注册重定向 URI，并改用 `--client-id`；如果客户端有密钥，再提供 `--client-secret`。
 
 您还可以从 [Visual Studio Code](https://code.visualstudio.com) 等客户端进行连接。从命令面板运行 **MCP：添加服务器**，选择 HTTP，然后输入 `http://localhost:3000/mcp`。
+
 <Note>
 **常见问题**
+
 - **授权服务器拒绝客户端 ID。** 它必须能够从自己的网络获取 `client_id` URL。如果它有受信任的客户端域列表，则该列表必须包含 URL 的主机。
 - **元数据文档无效。** 其 `client_id` 必须与其 URL 相同，包括任何尾部斜杠。请求中的重定向 URI 必须为 `redirect_uris`。授权服务器应该接受环回 IP 地址的任何端口，但有些服务器也会比较端口。
 - **授权服务器拒绝 `resource` 值。** 完全按照客户端发送的方式注册服务器的 URL，包括路径和任何结尾斜杠。错误可能是 `invalid_target`。
 - **成功登录后，Inspector会打印 `auth_required`。** 您的服务器拒绝新令牌。该命令为 `401` 和 `403` 打印相同的消息。要查看它是哪一个，请使用 `curl -i -X POST http://localhost:3000/mcp -H "Content-Type: application/json" -H "Authorization: Bearer <token>"` 发送令牌。
-- **修复配置后，Inspector仍然失败。** 它在运行之间保留令牌和注册的客户端。添加 `--relogin` 以丢弃它们。
+- **修复配置后 Inspector 仍然失败。**运行之间会保留令牌及客户端详细信息。添加 `--relogin` 可清除它们。
 - **每个令牌都会获得一个 `401`。** 解码测试令牌。 `iss` 必须与 `ISSUER` 完全相同，并且 `aud` 必须完全包含预期受众（示例中的 `http://localhost:3000/mcp`）。如果令牌不是 JWT，请参阅[不透明令牌](#opaque-tokens)。还要检查两台服务器的时钟是否一致。
 - **每个令牌都会获得一个 `403`。** 如果响应有 `insufficient_scope` 错误，则令牌的 `scope` 声明不包含 `mcp:tools`。某些授权服务器使用 `scp` 等声明或数组而不是字符串。更改读取声明的代码。如果令牌使用的名称比客户端请求的名称短，则将其转换为完整名称。如果没有此类错误，则 `Host` 或 `Origin` 标头可能已被拒绝。对于被拒绝的 `Host`，Python SDK 回答 `421`，ASP.NET Core 回答 `400`。
 - **客户端拒绝启动流程。** 检查授权服务器元数据是否具有 `code_challenge_methods_supported` 及其 `issuer` 是否与 PRM 文档匹配。
+
 </Note>
 
 <a id="common-pitfalls-and-how-to-avoid-them" />
 ## 常见陷阱及如何避免它们
 
 请阅读[安全最佳实践](/docs/draft/tutorials/security/security_best_practices) 了解攻击以及如何预防攻击，并阅读[安全注意事项](/specification/draft/basic/authorization/security-considerations) 了解规范中的要求。这些主题在以下情况下最重要：
+
 - **您的服务器调用其他 API**：它必须为每个 API 获取单独的令牌。请参阅[令牌直通](/docs/draft/tutorials/security/security_best_practices#token-passthrough)。
 - **您的服务器使用一个静态客户端 ID 代理 OAuth**：它必须获得每个 MCP 客户端的用户同意。参见[困惑副题](/docs/draft/tutorials/security/security_best_practices#confused-deputy-problem)。
 - **您的工具返回状态句柄**：请参阅[状态句柄劫持](/docs/draft/tutorials/security/security_best_practices#state-handle-hijacking)。
 - **您构建客户端**：请参阅[混合攻击](/docs/draft/tutorials/security/security_best_practices#mix-up-attacks)、[OAuth 授权 URL 验证](/docs/draft/tutorials/security/security_best_practices#oauth-authorization-url-validation) 和[服务器端请求伪造](/docs/draft/tutorials/security/security_best_practices#server-side-request-forgery-ssrf)。
 下面的列表涵盖了受保护服务器及其授权服务器中的其他常见错误：
+
+The list below covers other common mistakes in a protected server and its authorization server:
+
 - **不要编写自己的令牌验证**。使用经过良好测试的库进行签名检查、声明验证和授权决策。
 - **始终验证观众**。来自授权服务器的正确签名的令牌可能适用于其他服务。将受众与服务器的 URL 或授权服务器仅用于该服务器的标识符进行精确比较。不要接受多个服务器共享的值，例如 `api`。
 - **仅接受访问令牌**。切勿接受 ID 令牌。如果您的授权服务器遵循 [RFC 9068](https://datatracker.ietf.org/doc/html/rfc9068)，请检查令牌的 `typ` 标头是否为 `at+jwt` 或 `application/at+jwt`。这些示例没有检查它，因为许多授权服务器使用另一个值。
@@ -777,12 +820,13 @@ Inspector的重定向 URI 是 `http://127.0.0.1:6276/oauth/callback`。 `--clien
 - **停电期间返回 `5xx`**。如果您的服务器无法到达 JWKS 或内省端点，请返回 `5xx` 状态，如 TypeScript 和 Python 示例所示。 C# 示例仅在下载密钥一次后才执行此操作。 `401` 使用户重新登录，但这并不能解决问题。
 - **单独的客户端和服务器凭据**。不要在最终用户流中使用 MCP 服务器的内省凭据。
 - **不记录凭据**。从日志中删除 `Authorization` 标头、令牌、授权代码和机密。将一般错误返回给客户端并将详细信息保留在您自己的日志中。
-- **限制动态客户端注册**。任何人都可以使用开放的 `registration_endpoint` 进行注册，因此请添加受信任主机和速率限制等控制。
+- **限制动态客户端注册**。如果授权服务器支持具有开放 `registration_endpoint` 的 [DCR](#client-registration-approaches)，任何人都能注册客户端。如果客户端不依赖 DCR，请将其停用。否则请使用可信主机、速率限制等措施限制注册。
 
 <a id="related-standards-and-documentation" />
 ## 相关标准与文档
 
 MCP 授权基于以下规范：
+
 - **[OAuth 2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13)**：核心授权框架
 - **[RFC 9728](https://datatracker.ietf.org/doc/html/rfc9728)**：受保护的资源元数据
 - **[RFC 8414](https://datatracker.ietf.org/doc/html/rfc8414)**：授权服务器元数据
@@ -790,9 +834,11 @@ MCP 授权基于以下规范：
 - **[RFC 8707](https://datatracker.ietf.org/doc/html/rfc8707)**：资源指标
 - **[RFC 9207](https://datatracker.ietf.org/doc/html/rfc9207)**：授权服务器颁发者标识
 - **[OAuth 客户端 ID 元数据文档](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03)**：作为 URL 的客户端 ID
-- **[RFC 7591](https://datatracker.ietf.org/doc/html/rfc7591)**：动态客户端注册
 - **[RFC 6750](https://datatracker.ietf.org/doc/html/rfc6750)**：不记名令牌使用
 有关更多详细信息，请参阅：
+
+For more details, see:
+
 - [授权说明](/specification/draft/basic/authorization)
 - [安全最佳实践](/docs/draft/tutorials/security/security_best_practices)
 - [授权扩展](/extensions/auth/overview)，用于机器对机器和企业管理的授权

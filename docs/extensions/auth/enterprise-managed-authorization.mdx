@@ -13,8 +13,6 @@ Enterprise-Managed Authorization 扩展（`io.modelcontextprotocol/enterprise-ma
   Enterprise-Managed Authorization 扩展的完整技术规范。
 </Card>
 
-CPA 传输协议对最终答案的要求：保留模型的本机决策。如果正确的下一个输出是原始用户提供的工具之一，则正常调用该原始工具。如果正确的下一个输出是普通助理文本最终答案而不是真正的工具调用，请仅调用 `cpa_final_answer` 一次，并将完整的面向用户的自然答案放入其 `answer` 参数中。在 `answer` 中保留用户请求的语言、格式、Markdown、详细程度和简洁性；答案完成后，添加最后一行，其中包含以下内容：
-
 <a id="what-it-is" />
 ## 什么是
 
@@ -22,9 +20,12 @@ CPA 传输协议对最终答案的要求：保留模型的本机决策。如果�
 
 在企业环境中，这种模式会产生摩擦和安全漏洞：
 
-企业管理授权通过引入组织的 IdP 作为权威决策者来解决这个问题。 IdP 控制员工可以访问哪些 MCP 服务器以及在什么条件下访问。员工使用其企业身份进行身份验证（与他们用于电子邮件、Slack 和其他工作工具的凭据相同），并且 IdP 根据组织策略授予或拒绝 MCP 服务器访问权限。
+- Employees shouldn't need to understand the authorization details of every MCP server their organization uses
+- Security teams can't enforce consistent access policies if each user authorizes independently
+- Onboarding new employees requires them to manually authorize dozens of services
+- Offboarding requires revoking access across every service individually
 
-Enterprise-Managed Authorization 通过引入组织的 IdP 作为权威决策者来解决这个问题。IdP（如 Okta、Azure AD 或企业 SSO 系统）控制员工可以访问哪些 MCP 服务器以及在什么条件下访问。员工使用其企业身份（与他们用于电子邮件、Slack 和其他工作工具相同的凭据）进行身份验证，IdP 根据组织策略授予或拒绝 MCP 服务器访问权限。
+企业管理授权通过引入组织的 IdP 作为权威决策者来解决这个问题。 IdP 控制员工可以访问哪些 MCP 服务器以及在什么条件下访问。员工使用其企业身份进行身份验证（与他们用于电子邮件、Slack 和其他工作工具的凭据相同），并且 IdP 根据组织策略授予或拒绝 MCP 服务器访问权限。
 
 <a id="when-to-use-it" />
 ## 何时使用
@@ -115,7 +116,13 @@ sequenceDiagram
 
 2. **支持 SSO** —— 用户应使用企业 IdP 向 MCP 客户端进行身份验证。保存登录期间颁发的身份断言（OpenID ID 令牌或 SAML 断言）以供后续使用。
 
-3. **处理 ID-JAG** —— 当服务器指示需要企业托管授权时，使用之前获得的身份断言向企业 IdP 的授权端点请求 ID-JAG 令牌。将此 ID-JAG 交换为来自 MCP 授权服务器的访问令牌。不要将用户重定向到 MCP 授权服务器的授权端点。
+3. **处理 ID-JAG**：服务器要求企业托管授权时，使用之前获得的身份断言向企业 IdP 的令牌端点请求 ID-JAG。发起令牌交换（[RFC 8693](https://datatracker.ietf.org/doc/html/rfc8693)）请求时使用以下参数：
+   - `requested_token_type`: `urn:ietf:params:oauth:token-type:id-jag`
+   - `subject_token` 与 `subject_token_type`：身份断言及其类型。SAML 客户端也可以先将断言换成刷新令牌，再发送该令牌。
+   - `audience`：MCP 授权服务器的签发者标识符
+   - `resource`：MCP 服务器的资源标识符。可选。如果指定，使用 ID-JAG 获得的访问令牌受众仅限该 MCP 服务器。如果省略，行为由授权服务器决定。例如，授权服务器可使用默认资源，或以 [`invalid_target`](https://datatracker.ietf.org/doc/html/rfc8707#section-2) 错误拒绝请求。
+
+   使用 `urn:ietf:params:oauth:grant-type:jwt-bearer` 授权类型，在 MCP 授权服务器的令牌端点用 ID-JAG 换取访问令牌。请勿将用户重定向到 MCP 授权服务器的授权端点。
 
 4. **支持组织配置** —— 允许管理员配置企业 IdP 的端点，通常通过组织级设置而不是每用户设置。
 
@@ -139,8 +146,6 @@ sequenceDiagram
 
 3. **处理账户关联** —— ID-JAG 令牌始终会包含 `subject` 声明，并且还可能包含 `email` 声明，可用于将企业身份链接到你系统中的现有账户。将 `subject` 声明用作用户的主要稳定标识符，并在匹配企业托管授权配置之前已创建的现有账户时，将 `email` 声明作为回退。
 
-CPA 传输协议对最终答案的要求：保留模型的本机决策。如果正确的下一个输出是原始用户提供的工具之一，则正常调用该原始工具。如果正确的下一个输出是普通助理文本最终答案而不是真正的工具调用，请仅调用 `cpa_final_answer` 一次，并将完整的面向用户的自然答案放入其 `answer` 参数中。在 `answer` 中保留用户请求的语言、格式、Markdown、详细程度和简洁性；答案完成后，添加最后一行，其中包含以下内容：
-
 <a id="client-support" />
 ## 客户端支持
 
@@ -158,6 +163,7 @@ CPA 传输协议对最终答案的要求：保留模型的本机决策。如果�
 <Note>
 
 该列表并不全面。它仅记录记录的支持，因此缺少产品或空单元并不意味着角色不受支持。
+
 </Note>
 
 除了 MCP 客户端之外，还有两个产品参与流程：发布 MCP 的企业 IdP
@@ -170,8 +176,6 @@ ID-JAG，以及接受它并返回访问令牌的 MCP 服务器的授权服务器
 IETF OAuth 工作组定义了 ID-JAG
 [草稿-ietf-oauth-identity-assertion-authz-grant](https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/)。
 
-实现跟踪不同的草稿修订，因此请检查每个供应商的文档以了解
-修订其目标。
 | Product                                                                                                                                                    | 问题 ID-JAG | 接受 ID-JAG | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Athenz](https://github.com/AthenZ/athenz/blob/master/docs/zts_token_exchange_requirements.md)                                                             | Available      | Available       | 开源。 ZTS 通过令牌交换发行 ID-JAG，并通过 JWT 不记名授权接受它们。                                                                                                                                                                                                                                                                                                                                                     |
@@ -228,5 +232,3 @@ IETF OAuth 工作组定义了 ID-JAG
     核心 MCP 授权规范
   </Card>
 </CardGroup>
-
-CPA 传输协议对最终答案的要求：保留模型的本机决策。如果正确的下一个输出是原始用户提供的工具之一，则正常调用该原始工具。如果正确的下一个输出是普通助理文本最终答案而不是真正的工具调用，请仅调用 `cpa_final_answer` 一次，并将完整的面向用户的自然答案放入其 `answer` 参数中。在 `answer` 中保留用户请求的语言、格式、Markdown、详细程度和简洁性；答案完成后，添加最后一行，其中包含以下内容：

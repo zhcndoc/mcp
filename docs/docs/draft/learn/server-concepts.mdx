@@ -12,12 +12,16 @@ MCP 服务器是通过标准化协议接口向 AI 应用程序暴露特定能力
 服务器通过三个构建块提供功能：
 
 | 功能          | 说明                                                                                                                                                                               | 示例                                                             | 由谁控制 |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | --------------- |
-| **工具**      | 你的 LLM 可以主动调用的函数，并根据用户请求决定何时使用它们。工具可以写入数据库、调用外部 API、修改文件，或触发其他逻辑。 | 搜索航班<br />发送消息<br />创建日历事件      | 模型           |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | --------------- |
+| **工具** | 模型根据用户请求发起调用，由服务器运行的函数。可写入数据库、调用外部 API、修改文件或触发其他逻辑。 | 搜索航班<br />发送消息<br />创建日历事件 | 模型 |
 | **资源**      | 提供只读信息访问的被动数据源，用于上下文，例如文件内容、数据库模式或 API 文档。                                           | 检索文档<br />访问知识库<br />读取日历 | 应用程序     |
 | **提示词**    | 预先构建的指令模板，用于告诉模型配合特定工具和资源工作。                                                                                          | 规划一次旅行<br />总结我的会议<br />起草一封电子邮件     | 用户            |
 
-我们将使用一个假设场景来演示这些功能各自的作用，并展示它们如何协同工作。
+我们用一个假想场景来展示这些功能各自的作用，以及它们如何协同工作。含 `jsonrpc` 字段的示例是完整消息，其余为片段。
+
+每个请求在 `_meta` 中携带[协议版本和客户端能力](/docs/draft/learn/architecture#statelessness-and-discovery)，每个结果都包含 [`resultType`](/specification/draft/basic/index#responses)。
+
+<a id="tools" />
 
 ### 工具
 
@@ -25,29 +29,51 @@ MCP 服务器是通过标准化协议接口向 AI 应用程序暴露特定能力
 
 #### 工具的工作方式
 
-工具是由模式定义的接口，LLM 可以调用这些接口。MCP 使用 JSON Schema 进行验证。每个工具执行一个具有明确定义输入和输出的单一操作。工具可能需要用户在执行前同意，从而帮助确保用户能够控制模型执行的操作。
+工具是由模式定义、可供模型调用的接口。MCP 使用 JSON Schema 进行验证。每个工具执行一种操作，输入和输出都有明确定义。执行工具前可以要求用户同意，帮助用户保持对模型所采取操作的控制。
 
 **协议操作：**
 
 | 方法         | 用途             | 返回内容                         |
-| ------------ | ---------------- | -------------------------------- |
+| ------------ | ------------------------ | -------------------------------------- |
 | `tools/list` | 发现可用工具     | 包含模式的工具定义数组           |
 | `tools/call` | 执行特定工具     | 工具执行结果                     |
 
-**工具定义示例：**
+**`tools/list` 返回的工具定义示例**：
 
-```typescript
+```json
 {
-  name: "searchFlights",
-  description: "Search for available flights",
-  inputSchema: {
-    type: "object",
-    properties: {
-      origin: { type: "string", description: "Departure city" },
-      destination: { type: "string", description: "Arrival city" },
-      date: { type: "string", format: "date", description: "Travel date" }
+  "name": "searchFlights",
+  "title": "Search Flights",
+  "description": "Search for available flights",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "origin": { "type": "string", "description": "Departure city" },
+      "destination": { "type": "string", "description": "Arrival city" },
+      "date": {
+        "type": "string",
+        "format": "date",
+        "description": "Travel date"
+      }
     },
-    required: ["origin", "destination", "date"]
+    "required": ["origin", "destination", "date"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "flights": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "flightNumber": { "type": "string" },
+            "priceUsd": { "type": "number" }
+          },
+          "required": ["flightNumber", "priceUsd"]
+        }
+      }
+    },
+    "required": ["flights"]
   }
 }
 ```
@@ -58,31 +84,94 @@ MCP 服务器是通过标准化协议接口向 AI 应用程序暴露特定能力
 
 **航班搜索**
 
-```
-searchFlights(origin: "NYC", destination: "Barcelona", date: "2024-06-15")
+此工具查询多家航空公司并返回结构化航班选项。`tools/call` 请求中的参数符合工具的 `inputSchema`：
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "searchFlights",
+    "arguments": {
+      "origin": "New York",
+      "destination": "Barcelona",
+      "date": "2027-06-15"
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "example-client",
+        "version": "1.0.0"
+      },
+      "io.modelcontextprotocol/clientCapabilities": { "elicitation": {} }
+    }
+  }
+}
 ```
 
-查询多家航空公司并返回结构化的航班选项。
+结果的 `structuredContent` 符合工具的 `outputSchema`。为兼容旧实现，结果也包含序列化为文本的 JSON：
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "resultType": "complete",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"flights\":[{\"flightNumber\":\"EX101\",\"priceUsd\":640}]}"
+      }
+    ],
+    "structuredContent": {
+      "flights": [{ "flightNumber": "EX101", "priceUsd": 640 }]
+    },
+    "_meta": {
+      "io.modelcontextprotocol/serverInfo": {
+        "name": "travel-server",
+        "version": "1.0.0"
+      }
+    }
+  }
+}
+```
+
+其他工具以相同方式调用，各自使用自己的 `name` 和 `arguments`。
 
 **日历标记**
 
-```
-createCalendarEvent(title: "Barcelona Trip", startDate: "2024-06-15", endDate: "2024-06-22")
-```
-
 在用户的日历中标记旅行日期。
+
+```json
+{
+  "name": "createCalendarEvent",
+  "arguments": {
+    "title": "Barcelona Trip",
+    "startDate": "2027-06-15",
+    "endDate": "2027-06-22"
+  }
+}
+```
 
 **电子邮件通知**
 
-```
-sendEmail(to: "team@work.com", subject: "Out of Office", body: "...")
-```
-
 向同事发送自动的离岗通知。
+
+```json
+{
+  "name": "sendEmail",
+  "arguments": {
+    "to": "team@example.com",
+    "subject": "Out of Office",
+    "body": "I am out of the office from June 15 to June 22."
+  }
+}
+```
 
 #### 用户交互模型
 
-工具由模型控制，这意味着 AI 模型可以自动发现并调用工具。不过，MCP 通过多种机制强调人工监督。
+工具由模型控制，也就是由模型决定调用时机。AI 应用把调用发送给服务器。MCP 也通过多种机制确保人可以进行监督。
 
 为了确保信任与安全，应用可以通过多种机制实现用户控制，例如：
 
@@ -90,6 +179,8 @@ sendEmail(to: "team@work.com", subject: "Out of Office", body: "...")
 - 针对单次工具执行显示审批对话框
 - 通过权限设置预先批准某些安全操作
 - 显示所有工具执行及其结果的活动日志
+
+<a id="resources" />
 
 ### 资源
 
@@ -99,68 +190,181 @@ sendEmail(to: "team@work.com", subject: "Out of Office", body: "...")
 
 资源可以暴露来自文件、API、数据库或 AI 需要理解上下文的任何其他来源的数据。应用程序可以直接访问这些信息，并决定如何使用它——无论是选择相关部分、使用嵌入进行搜索，还是将全部内容传递给模型。
 
-每个资源都有一个唯一的 URI（例如 `file:///path/to/document.md`），并声明其 MIME 类型，以便进行适当的内容处理。
+每个资源都有唯一的 URI（例如 `file:///path/to/document.md`），并可以声明 MIME 类型，便于正确处理内容。
 
 资源支持两种发现模式：
 
-- **直接资源** - 指向特定数据的固定 URI。示例：`calendar://events/2024` - 返回 2024 年的日历可用性
-- **资源模板** - 带参数的动态 URI，用于灵活查询。示例：
-  - `travel://activities/{city}/{category}` - 按城市和类别返回活动
-  - `travel://activities/barcelona/museums` - 返回巴塞罗那的所有博物馆
+- **直接资源**：固定 URI 指向特定数据。例如 `calendar://events/2027-06` 返回 2027 年 6 月的日历空闲情况
+- **资源模板**：参数化 URI 可灵活查询。例如 `travel://activities/{city}/{category}` 按城市和类别返回活动，`travel://activities/Barcelona/museums` 返回巴塞罗那的所有博物馆
 
-资源模板包含诸如标题、描述和预期 MIME 类型等元数据，使其可被发现且具备自描述能力。
+资源模板可以包含标题、描述及预期 MIME 类型等元数据，便于发现和理解。
 
 **协议操作：**
 
 | 方法                       | 目的                           | 返回                                   |
-| -------------------------- | ------------------------------ | -------------------------------------- |
+| -------------------------- | ------------------------------- | -------------------------------------- |
 | `resources/list`           | 列出可用的直接资源             | 资源描述符数组                         |
 | `resources/templates/list` | 发现资源模板                   | 资源模板定义数组                       |
 | `resources/read`           | 获取资源内容                   | 带元数据的资源数据                     |
+| `completion/complete` | 建议参数值 | 建议值数组 |
 | `subscriptions/listen`     | 监控资源变化                   | 更新通知流                             |
 
-要监视特定资源的变化，客户端会发送一个 [`subscriptions/listen`](/specification/draft/basic/patterns/subscriptions) 请求，并在 `resourceSubscriptions` 过滤器中列出资源 URI。只要被监视的资源发生变化，服务器就会在结果流上发送 `notifications/resources/updated`。
+要监视特定资源的变化，客户端应发送 [`subscriptions/listen`](/specification/draft/basic/patterns/subscriptions) 请求，并在 `resourceSubscriptions` 过滤器中列出资源 URI。支持逐个资源更新通知的服务器，在 `resources` 能力中声明 `"subscribe": true`。受监视的资源一旦修改，服务器便在建立的流中发送 `notifications/resources/updated`。
 
 #### 示例：获取旅行规划上下文
 
 继续以旅行规划示例为例，资源为 AI 应用提供了对相关信息的访问：
 
-- **日历数据**（`calendar://events/2024`）- 检查用户可用时间
+- **日历数据**（`calendar://events/2027-06`）：核对用户的空闲时间
 - **旅行文档**（`file:///Documents/Travel/passport.pdf`）- 访问重要文档
-- **之前的行程**（`trips://history/barcelona-2023`）- 参考过去的旅行和偏好
+- **旅行偏好**（`travel://preferences/europe`）：查找偏好的航空公司和酒店类型
+- **以往行程**（`travel://past-trips/spain-2023`）：参考过去的行程
+- **天气预报**（`weather://forecast/Barcelona/2027-06-15`）：查询出行日的天气
 
 AI 应用会检索这些资源，并决定如何处理它们，无论是通过嵌入或关键字搜索选择数据子集，还是将原始数据直接传递给模型。
 
-在这种情况下，它会向模型提供日历数据、天气信息和旅行偏好，使其能够检查可用性、查询天气模式，并参考过去的旅行偏好。
+在这个场景中，应用将日历数据、天气信息、旅行偏好及以往行程提供给模型，使其可以核对空闲时间、查阅天气情况并遵循用户偏好。
 
-**资源模板示例：**
+AI 应用通过 `resources/read` 请求读取每个资源：
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "resources/read",
+  "params": {
+    "uri": "calendar://events/2027-06",
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "example-client",
+        "version": "1.0.0"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {
+        "elicitation": {}
+      }
+    }
+  }
+}
+```
+
+结果包含资源内容和两条[缓存提示](/specification/draft/server/utilities/caching)。`ttlMs` 表示客户端可将结果视为最新的时长，以毫秒计。`cacheScope` 为 `"private"` 时，缓存不得跨授权上下文共享结果：
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "result": {
+    "resultType": "complete",
+    "contents": [
+      {
+        "uri": "calendar://events/2027-06",
+        "mimeType": "application/json",
+        "text": "{\"busy\":[{\"startDate\":\"2027-06-03\",\"endDate\":\"2027-06-04\"}]}"
+      }
+    ],
+    "ttlMs": 60000,
+    "cacheScope": "private",
+    "_meta": {
+      "io.modelcontextprotocol/serverInfo": {
+        "name": "calendar-email-server",
+        "version": "1.0.0"
+      }
+    }
+  }
+}
+```
+
+**资源模板示例**：
+
+来自天气服务器：
 
 ```json
 {
   "uriTemplate": "weather://forecast/{city}/{date}",
   "name": "weather-forecast",
-  "title": "天气预报",
-  "description": "获取任意城市和日期的天气预报",
-  "mimeType": "application/json"
-}
-
-{
-  "uriTemplate": "travel://flights/{origin}/{destination}",
-  "name": "flight-search",
-  "title": "航班搜索",
-  "description": "搜索城市之间可用的航班",
+  "title": "Weather Forecast",
+  "description": "Get weather forecast for any city and date",
   "mimeType": "application/json"
 }
 ```
 
-这些模板支持灵活查询。对于天气数据，用户可以访问任意城市/日期组合的预报。对于航班，他们可以搜索任意两个机场之间的航线。当用户将 `origin` 机场输入为“NYC”，并开始在 `destination` 机场输入“Bar”时，系统可以建议“巴塞罗那（BCN）”或“巴巴多斯（BGI）”。
+来自旅行服务器：
+
+```json
+{
+  "uriTemplate": "travel://flights/{origin}/{destination}",
+  "name": "flight-search",
+  "title": "Flight Search",
+  "description": "Search available flights between two airports",
+  "mimeType": "application/json"
+}
+```
+
+这些模板支持灵活查询。对于天气数据，用户可按任意城市与日期的组合查询预报。对于航班，用户可搜索任意两座机场之间的航线。
 
 #### 参数补全
 
-动态资源支持参数补全。例如：
+声明 `completions` 能力的服务器可以提供模板参数的建议值。例如：
 
-- 输入“Par”作为 `weather://forecast/{city}` 的输入时，可能建议“巴黎”或“帕克城”
-- 输入“JFK”作为 `flights://search/{airport}` 时，可能建议“JFK - 约翰·F·肯尼迪国际机场”
+- 在 `weather://forecast/{city}/{date}` 的 `city` 中键入“Par”，可能获得“Paris”或“Park City”的建议
+- 在 `travel://flights/{origin}/{destination}` 的 `origin` 中键入“JF”，可能获得“JFK”的建议
+
+如果模板有多个参数，客户端应在 `context.arguments` 中包含已确定的值，让服务器缩小建议范围。这里用户选择 `JFK` 作为 `origin`，并为 `destination` 键入“Bar”：
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "completion/complete",
+  "params": {
+    "ref": {
+      "type": "ref/resource",
+      "uri": "travel://flights/{origin}/{destination}"
+    },
+    "argument": {
+      "name": "destination",
+      "value": "Bar"
+    },
+    "context": {
+      "arguments": {
+        "origin": "JFK"
+      }
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "example-client",
+        "version": "1.0.0"
+      },
+      "io.modelcontextprotocol/clientCapabilities": { "elicitation": {} }
+    }
+  }
+}
+```
+
+服务器建议巴塞罗那和巴巴多斯的机场代码，两地均有从 JFK 出发的航班：
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "result": {
+    "resultType": "complete",
+    "completion": {
+      "values": ["BCN", "BGI"],
+      "total": 2,
+      "hasMore": false
+    },
+    "_meta": {
+      "io.modelcontextprotocol/serverInfo": {
+        "name": "travel-server",
+        "version": "1.0.0"
+      }
+    }
+  }
+}
+```
 
 系统帮助发现有效值，而无需精确了解格式。
 
@@ -175,6 +379,8 @@ AI 应用会检索这些资源，并决定如何处理它们，无论是通过�
 
 应用程序可以自由实现任何适合其需求的资源发现界面模式。该协议不强制特定的 UI 模式，因此可以提供带预览功能的资源选择器、基于当前对话上下文的智能建议、用于包含多个资源的批量选择，以及与现有文件浏览器和数据浏览器的集成。
 
+<a id="prompts" />
+
 ### 提示词
 
 提示词提供可复用的模板。它们允许 MCP 服务器作者为某个领域提供参数化提示词，或展示如何最佳地使用 MCP 服务器。
@@ -186,34 +392,67 @@ AI 应用会检索这些资源，并决定如何处理它们，无论是通过�
 **协议操作：**
 
 | 方法           | 目的                     | 返回                                |
-| -------------- | ------------------------ | ----------------------------------- |
-| `prompts/list` | 发现可用的提示词          | 提示词描述符数组                    |
-| `prompts/get`  | 获取提示词详情            | 包含参数的完整提示词定义            |
+| --------------------- | -------------------------- | --------------------------------------------------------------------- |
+| `prompts/list` | 发现可用提示词 | 提示词定义数组，包含每条提示词接受的参数 |
+| `prompts/get` | 读取一条提示词 | 提示词消息数组 |
+| `completion/complete` | 建议参数值 | 建议值数组 |
 
 #### 示例：精简工作流
 
 提示词为常见任务提供结构化模板。在旅行规划场景中：
 
-**“规划一次假期”提示词：**
+**`prompts/list` 返回的“规划假期”提示词**：
 
 ```json
 {
   "name": "plan-vacation",
-  "title": "规划一次假期",
-  "description": "引导完成假期规划流程",
+  "title": "Plan a vacation",
+  "description": "Guide through vacation planning process",
   "arguments": [
-    { "name": "destination", "type": "string", "required": true },
-    { "name": "duration", "type": "number", "description": "天数" },
-    { "name": "budget", "type": "number", "required": false },
-    { "name": "interests", "type": "array", "items": { "type": "string" } }
+    {
+      "name": "origin",
+      "description": "City to depart from",
+      "required": true
+    },
+    {
+      "name": "destination",
+      "description": "City to visit",
+      "required": true
+    },
+    {
+      "name": "departureDate",
+      "description": "First day of the trip, as YYYY-MM-DD",
+      "required": true
+    },
+    {
+      "name": "returnDate",
+      "description": "Last day of the trip, as YYYY-MM-DD",
+      "required": true
+    },
+    {
+      "name": "budget",
+      "description": "Total budget in USD",
+      "required": false
+    },
+    {
+      "name": "travelers",
+      "description": "Number of travelers",
+      "required": false
+    },
+    {
+      "name": "interests",
+      "description": "Comma-separated list of interests"
+    }
   ]
 }
 ```
 
+提示词参数没有类型。所有值都以字符串发送，因此可用 `description` 说明预期格式。除非 `required` 为 `true`，否则参数可省略。
+
 与非结构化的自然语言输入不同，提示词系统能够实现：
 
 1. 选择“规划一次假期”模板
-2. 结构化输入：巴塞罗那，7 天，3000 美元，["海滩", "建筑", "美食"]
+2. 结构化输入：纽约到巴塞罗那，6 月 15 日至 22 日，预算 3000 美元，两名旅客，对海滩、建筑和美食感兴趣
 3. 基于模板一致地执行工作流
 
 #### 用户交互模型
@@ -232,6 +471,20 @@ AI 应用会检索这些资源，并决定如何处理它们，无论是通过�
 - 用于高频使用提示词的专用 UI 按钮
 - 建议相关提示词的上下文菜单
 
+<a id="server-instructions" />
+
+## 服务器指引
+
+服务器可以在 [`server/discover`](/specification/draft/server/discover) 结果中返回 `instructions`，告诉模型如何整体使用服务器，例如按什么顺序调用工具。AI 应用可以将其加入模型上下文。
+
+```json
+{
+  "instructions": "Call searchFlights and searchHotels before bookVacation. Search results expire after 10 minutes."
+}
+```
+
+模型可能看不到或不遵循指引，因此请在服务器代码中实施权限和限制。`serverInfo` 中的 `description` 用于展示与日志记录。
+
 ## 将服务器连接在一起
 
 当多个服务器协同工作、通过统一接口整合各自的专长时，MCP 的真正威力就会显现出来。
@@ -244,42 +497,90 @@ AI 应用会检索这些资源，并决定如何处理它们，无论是通过�
 - **天气服务器** - 提供气候数据和预报
 - **日历/电子邮件服务器** - 管理日程和通信
 
+<a id="the-complete-flow" />
+
 #### 完整流程
 
 1. **用户使用参数调用一个提示：**
 
+   用户选中“规划假期”并填写参数。客户端向旅行服务器发送 `prompts/get` 请求：
+
    ```json
    {
-     "prompt": "plan-vacation",
-     "arguments": {
-       "destination": "Barcelona",
-       "departure_date": "2024-06-15",
-       "return_date": "2024-06-22",
-       "budget": 3000,
-       "travelers": 2
+     "jsonrpc": "2.0",
+     "id": 4,
+     "method": "prompts/get",
+     "params": {
+       "name": "plan-vacation",
+       "arguments": {
+         "origin": "New York",
+         "destination": "Barcelona",
+         "departureDate": "2027-06-15",
+         "returnDate": "2027-06-22",
+         "budget": "3000",
+         "travelers": "2",
+         "interests": "beaches, architecture, food"
+       },
+       "_meta": {
+         "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+         "io.modelcontextprotocol/clientInfo": {
+           "name": "example-client",
+           "version": "1.0.0"
+         },
+         "io.modelcontextprotocol/clientCapabilities": { "elicitation": {} }
+       }
+     }
+   }
+   ```
+
+   服务器返回消息，由 AI 应用将它们加入对话：
+
+   ```json
+   {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "result": {
+       "resultType": "complete",
+       "description": "Guide through vacation planning process",
+       "messages": [
+         {
+           "role": "user",
+           "content": {
+             "type": "text",
+             "text": "Plan a vacation from New York to Barcelona for 2 travelers, from 2027-06-15 to 2027-06-22, with a total budget of $3000. Interests: beaches, architecture, food.\n\nUse the calendar, travel preferences, and past trips provided as context. Search for flights and hotels within the budget, and check the weather for the travel dates. Propose one package. After the user agrees, book it, add the trip to the calendar, and email a confirmation."
+           }
+         }
+       ],
+       "_meta": {
+         "io.modelcontextprotocol/serverInfo": {
+           "name": "travel-server",
+           "version": "1.0.0"
+         }
+       }
      }
    }
    ```
 
 2. **用户选择要包含的资源：**
-   - `calendar://my-calendar/June-2024`（来自日历服务器）
+   - `calendar://events/2027-06`（来自日历/邮件服务器）
    - `travel://preferences/europe`（来自旅行服务器）
-   - `travel://past-trips/Spain-2023`（来自旅行服务器）
+   - `travel://past-trips/spain-2023`（来自旅行服务器）
 
 3. **AI 使用工具处理请求：**
 
-   AI 首先读取所有选定的资源以收集上下文——从日历中识别可用日期，从旅行偏好中了解偏好的航空公司和酒店类型，并从过往行程中发现曾经喜欢的地点。
+   AI 应用先读取全部选定资源，为模型收集上下文：用日历找出可用日期，从旅行偏好了解用户最喜欢的航空公司和酒店类型，从以前的行程找出用户喜欢去的地方。
 
-   基于这些上下文，AI 随后执行 AI 应用提供的提示。在我们的示例中，AI 应用将连接的 MCP 天气服务器中的天气工具暴露给模型。由于天气会影响旅行计划，AI 在解释提示时选择调用 `checkWeather()`。
+   结合这些上下文，模型遵循旅行服务器提供的提示词。AI 应用将三个服务器的工具都提供给模型，所以旅行服务器的提示词也可以引导模型调用天气服务器的 `checkWeather`。
 
-   因此，AI 执行了一系列工具：
+   然后，模型调用一系列工具：
 
-   - `searchFlights()` - 查询从纽约到巴塞罗那的航班
-   - `checkWeather()` - 获取旅行日期的气候预报
+   - `searchFlights`（来自旅行服务器）：向航空公司查询从纽约飞往巴塞罗那的航班
+   - `searchHotels`（来自旅行服务器）：在指定预算内查找酒店
+   - `checkWeather`（来自天气服务器）：获取出行日期的天气预报
 
-   然后 AI 使用这些信息创建预订及后续步骤，并在必要时请求用户批准：
-   - `bookHotel()` - 查找符合指定预算的酒店
-   - `createCalendarEvent()` - 将行程添加到用户日历中
-   - `sendEmail()` - 发送包含行程详情的确认邮件
+   模型随后基于这些信息创建预订并执行后续步骤，AI 应用会在有需要时请求用户批准：
+   - `bookVacation`（来自旅行服务器）：预订航班与酒店。服务器通过[引导获取](/docs/draft/learn/client-concepts#elicitation)请用户确认预订
+   - `createCalendarEvent`（来自日历/邮件服务器）：将行程添加到用户日历
+   - `sendEmail`（来自日历/邮件服务器）：发送含行程详情的确认邮件
 
-**结果：** 通过多个 MCP 服务器，用户研究并预订了一个根据其日程量身定制的巴塞罗那之旅。 “Plan a Vacation” 提示引导 AI 将资源（可用日历时间和旅行历史）与工具（搜索航班、预订酒店、更新日历）结合起来，并跨不同服务器执行——既收集上下文，又完成预订。原本可能需要数小时的任务，如今借助 MCP 在几分钟内就完成了。
+**结果**：借助多个 MCP 服务器，用户查找并预订了符合日程的巴塞罗那之旅。“规划假期”提示词引导 AI 结合不同服务器的资源（日历空闲情况及旅行历史）和工具（寻找并预订航班及酒店、更新日历），收集上下文并完成预订。原本可能耗时数小时的任务，通过 MCP 在几分钟内完成。

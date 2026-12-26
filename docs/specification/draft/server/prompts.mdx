@@ -7,12 +7,7 @@ title: 提示词
 Model Context Protocol (MCP) 提供了一种标准化方式，使服务器能够向客户端暴露提示词模板。提示词允许服务器提供结构化的消息和指令，以便与语言模型进行交互。客户端可以发现可用的提示词，检索其内容，并提供参数以自定义它们。
 
 <Note>
-  For brevity, the request examples on this page omit the `_meta` request
-  metadata (`io.modelcontextprotocol/protocolVersion`,
-  `io.modelcontextprotocol/clientInfo`, and
-  `io.modelcontextprotocol/clientCapabilities`). Every request **MUST** include
-  the required `_meta` fields; see
-  [`_meta`](/specification/draft/basic/index#meta).
+  为简洁起见，本页请求示例省略了 `_meta` 请求元数据（`io.modelcontextprotocol/protocolVersion`、`io.modelcontextprotocol/clientInfo` 和 `io.modelcontextprotocol/clientCapabilities`）。每个请求仍**必须**包含必需的 `_meta` 字段。参阅 [`_meta`](/specification/draft/basic/index#_meta)。
 </Note>
 
 ## 用户交互模型
@@ -100,6 +95,8 @@ Model Context Protocol (MCP) 提供了一种标准化方式，使服务器能够
 }
 ```
 
+<a id="getting-a-prompt" />
+
 ### 获取提示词
 
 要检索特定提示词，客户端发送 `prompts/get` 请求。参数可以通过 [补全 API](/specification/draft/server/utilities/completion) 自动完成。
@@ -144,6 +141,8 @@ Model Context Protocol (MCP) 提供了一种标准化方式，使服务器能够
 
 服务器**也可以**对 `prompts/get` 返回一个 [`InputRequiredResult`](/specification/draft/basic/patterns/mrtr#inputrequiredresult)，表示在提示词能够被解析之前还需要额外输入。这遵循 [多轮往返请求](/specification/draft/basic/patterns/mrtr#multi-round-trip-requests) 机制。重试请求时，客户端会在请求参数中包含 `inputResponses`，以及如果服务器提供了的话，还会包含 `requestState`。
 
+<a id="list-changed-notification" />
+
 ### 列表更改通知
 
 当可用提示词列表发生变化时，声明了 `listChanged`
@@ -154,7 +153,12 @@ Model Context Protocol (MCP) 提供了一种标准化方式，使服务器能够
 ```json
 {
   "jsonrpc": "2.0",
-  "method": "notifications/prompts/list_changed"
+  "method": "notifications/prompts/list_changed",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/subscriptionId": "listen-1"
+    }
+  }
 }
 ```
 
