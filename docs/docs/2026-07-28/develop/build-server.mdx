@@ -3289,21 +3289,7 @@ code $env:AppData\Claude\claude_desktop_config.json
 <a id="test-with-commands" />
 ### 使用命令进行测试
 
-让我们确保 Claude for Desktop 正在使用我们在 `weather` 服务器中公开的两个工具。您可以通过查找“添加文件、连接器等/”<img src="/images/claude-add-files-connectors-and-more.png" style={{display: 'inline', margin: 0, height: '1.3em', width: 'auto'}} /> 图标来执行此操作：
-
-<Frame>
-  <img src="/images/visual-indicator-mcp-tools.png" />
-</Frame>
-
-点击加号图标，再将鼠标悬停在“Connectors”菜单上。你应当能看到天气服务器：
-
-<Frame>
-  <img src="/images/available-mcp-tools.png" />
-</Frame>
-
-如果 Claude for Desktop 没有选择您的服务器，请继续阅读[故障排除](#troubleshooting) 部分以获取调试提示。
-
-如果服务器已显示在“连接器”菜单中，您现在可以通过在 Claude for Desktop 中运行以下命令来测试服务器：
+向 Claude for Desktop 提出以下问题。它应该调用 `weather` 服务器中的工具：
 
 - 萨克拉门托的天气怎么样？
 - 德克萨斯州有哪些活跃的天气警报？
@@ -3314,6 +3300,8 @@ code $env:AppData\Claude\claude_desktop_config.json
 <Frame>
   <img src="/images/weather-alerts.png" />
 </Frame>
+
+如果没有调用，请参阅[故障排除](#troubleshooting)。
 
 <Note>
 

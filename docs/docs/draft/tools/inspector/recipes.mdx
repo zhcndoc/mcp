@@ -81,9 +81,9 @@ mcp-inspector --cli --transport http --server-url https://example.com/mcp \
   "toolName": "get_pros",
   "resourceUri": "ui://pros/view.html",
   "csp": { "connectDomains": ["https://api.example.com"] },
-  "permissions": { "clipboard": false },
+  "permissions": { "clipboardWrite": {} },
   "prefersBorder": true,
-  "resourceMimeType": "text/html"
+  "resourceMimeType": "text/html;profile=mcp-app"
 }
 ```
 

@@ -16,6 +16,7 @@
 - TypeScript JSON Schema（用于生成 JSON 模式）
 - [Mintlify](https://mintlify.com/)（与 npm 依赖项一起安装）
 - nvm（可选，用于管理 Node 版本）
+- Windows 需要 [WSL](https://learn.microsoft.com/windows/wsl/install)（无法在 Windows 原生环境中生成模式）
 
 <a id="getting-started" />
 ### 入门

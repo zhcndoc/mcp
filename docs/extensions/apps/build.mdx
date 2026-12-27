@@ -178,8 +178,8 @@ npm install; npm run build; npm run serve
 <Step title="安装依赖">
 
 ```bash
-npm install @modelcontextprotocol/ext-apps @modelcontextprotocol/sdk
-npm install -D typescript vite vite-plugin-singlefile express cors @types/express @types/cors tsx
+npm install @modelcontextprotocol/ext-apps @modelcontextprotocol/server @modelcontextprotocol/node @modelcontextprotocol/express express cors
+npm install -D typescript vite vite-plugin-singlefile @types/express @types/cors tsx
 ```
 
 `ext-apps` 包为服务器端（注册工具和资源）和客户端（用于 UI 到主机通信的 `App` 类）提供了辅助函数。这里使用带有 `vite-plugin-singlefile` 插件的 Vite 将 UI 和资源捆绑到单个 HTML 文件中以方便起见，但这是可选的 — 如果你 [配置 CSP](https://apps.extensions.modelcontextprotocol.io/api/documents/Patterns.html#configuring-csp-and-cors)，你可以使用任何捆绑器或提供未捆绑的文件。
@@ -190,13 +190,13 @@ npm install -D typescript vite vite-plugin-singlefile express cors @types/expres
 <Tabs>
 <Tab title="包.json">
 
-`"type": "module"` 设置启用 ES 模块语法。`build` 脚本使用 `INPUT` 环境变量告诉 Vite 捆绑哪个 HTML 文件。`serve` 脚本使用 `tsx` 运行你的服务器以进行 TypeScript 执行。
+`"type": "module"` 设置会启用 ES 模块语法。`serve` 脚本使用 `tsx` 执行服务器的 TypeScript 代码。
 
 ```json
 {
   "type": "module",
   "scripts": {
-    "build": "INPUT=mcp-app.html vite build",
+    "build": "vite build",
     "serve": "npx tsx server.ts"
   }
 }
@@ -234,7 +234,7 @@ export default defineConfig({
   build: {
     outDir: "dist",
     rollupOptions: {
-      input: process.env.INPUT,
+      input: "mcp-app.html",
     },
   },
 });
@@ -263,10 +263,11 @@ export default defineConfig({
 
 ```typescript
 // server.ts
-console.log("Starting MCP 应用服务器...");
+console.log("Starting MCP App server...");
 
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { originValidation } from "@modelcontextprotocol/express";
+import { toNodeHandler } from "@modelcontextprotocol/node";
+import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import {
   registerAppTool,
   registerAppResource,
@@ -277,73 +278,72 @@ import express from "express";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-const server = new McpServer({
-  name: "My MCP App Server",
-  version: "1.0.0",
-});
-
-// ui:// scheme 告诉主机这是一个 MCP 应用资源。
-// 路径结构是任意的；根据你的应用意义进行组织。
+// The ui:// scheme tells hosts this is an MCP App resource.
+// The path structure is arbitrary; organize it however makes sense for your app.
 const resourceUri = "ui://get-time/mcp-app.html";
 
-// 注册返回当前时间的工具
-registerAppTool(
-  server,
-  "get-time",
-  {
-    title: "获取时间",
-    description: "返回当前服务器时间。",
-    inputSchema: {},
-    _meta: { ui: { resourceUri } },
-  },
-  async () => {
-    const time = new Date().toISOString();
-    return {
-      content: [{ type: "text", text: time }],
-    };
-  },
-);
+// Called once per request, so concurrent requests don't share a server
+function createServer() {
+  const server = new McpServer({
+    name: "My MCP App Server",
+    version: "1.0.0",
+  });
 
-// 注册提供捆绑 HTML 的资源
-registerAppResource(
-  server,
-  resourceUri,
-  resourceUri,
-  { mimeType: RESOURCE_MIME_TYPE },
-  async () => {
-    const html = await fs.readFile(
-      path.join(import.meta.dirname, "dist", "mcp-app.html"),
-      "utf-8",
-    );
-    return {
-      contents: [
-        { uri: resourceUri, mimeType: RESOURCE_MIME_TYPE, text: html },
-      ],
-    };
-  },
-);
+  // Register the tool that returns the current time
+  registerAppTool(
+    server,
+    "get-time",
+    {
+      title: "Get Time",
+      description: "Returns the current server time.",
+      _meta: { ui: { resourceUri } },
+    },
+    async () => {
+      const time = new Date().toISOString();
+      return {
+        content: [{ type: "text", text: time }],
+      };
+    },
+  );
 
-// 通过 HTTP 暴露 MCP 服务器
+  // Register the resource that serves the bundled HTML
+  registerAppResource(
+    server,
+    resourceUri,
+    resourceUri,
+    { mimeType: RESOURCE_MIME_TYPE },
+    async () => {
+      const html = await fs.readFile(
+        path.join(import.meta.dirname, "dist", "mcp-app.html"),
+        "utf-8",
+      );
+      return {
+        contents: [
+          { uri: resourceUri, mimeType: RESOURCE_MIME_TYPE, text: html },
+        ],
+      };
+    },
+  );
+
+  return server;
+}
+
+// Expose the MCP server over HTTP
 const expressApp = express();
 expressApp.use(cors());
+// Reject browser requests from any other site
+expressApp.use(originValidation(["localhost", "claude.ai"]));
 expressApp.use(express.json());
 
-expressApp.post("/mcp", async (req, res) => {
-  const transport = new StreamableHTTPServerTransport({
-    sessionIdGenerator: undefined,
-    enableJsonResponse: true,
-  });
-  res.on("close", () => transport.close());
-  await server.connect(transport);
-  await transport.handleRequest(req, res, req.body);
-});
+const handler = toNodeHandler(createMcpHandler(createServer));
+expressApp.all("/mcp", (req, res) => void handler(req, res, req.body));
 
 expressApp.listen(3001, (err) => {
   if (err) {
-    console.error("启动服务器时出错：", err);
+    console.error("Error starting server:", err);
     process.exit(1);
   }
-  console.log("服务器正在监听 http://localhost:3001/mcp");
+  console.log("Server listening on http://localhost:3001/mcp");
 });
 ```
 
@@ -451,14 +451,14 @@ npm run build; npm run serve
 npx cloudflared tunnel --url http://localhost:3001
 ```
 
-复制生成的 URL（例如 `https://random-name.trycloudflare.com`）并将其添加
+复制生成的 URL 并在末尾追加 `/mcp`（例如 `https://random-name.trycloudflare.com/mcp`），然后将其添加
 为一个 [自定义连接器](https://support.anthropic.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp)
 在 Claude 中 - 点击你的个人资料，进入 **设置**，**连接器**，并
 最后 **添加自定义连接器**。
 
 <Note>
 
-自定义连接器仅在付费的 Claude 计划（Pro、Max 或 Team）中可用。
+所有 Claude 计划均可使用自定义连接器。免费计划允许添加一个。
 
 </Note>
 
@@ -537,7 +537,7 @@ $env:SERVERS='["http://localhost:3001/mcp"]'; npm start
   <Card
     title="规范"
     icon="file-lines"
-    href="https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/draft/apps.mdx"
+    href="https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx"
   >
     面向实现者的技术规范
   </Card>

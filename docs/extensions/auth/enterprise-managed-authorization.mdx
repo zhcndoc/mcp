@@ -83,7 +83,7 @@ sequenceDiagram
 
 3. **策略执行**：IdP 在颁发令牌之前评估访问策略（组成员资格、角色分配、条件访问规则）。缺乏授权的员工将收到适当的错误——MCP 客户端永远不会收到未授权服务器的令牌。
 
-4. **集中撤销**：撤销员工对 MCP 服务器的访问权限发生在 IdP 级别，立即在所有 MCP 客户端生效。无需每客户端、每服务器撤销。
+4. **集中撤销**：管理员撤销员工的访问权限后，IdP 会停止为该员工向任何 MCP 客户端签发 ID-JAG。已签发的访问令牌在过期或被撤销前仍然有效。
 
 <a id="implementation-guide" />
 ## 实施指南
@@ -116,7 +116,7 @@ sequenceDiagram
 
 2. **支持 SSO** —— 用户应使用企业 IdP 向 MCP 客户端进行身份验证。保存登录期间颁发的身份断言（OpenID ID 令牌或 SAML 断言）以供后续使用。
 
-3. **处理 ID-JAG**：服务器要求企业托管授权时，使用之前获得的身份断言向企业 IdP 的令牌端点请求 ID-JAG。发起令牌交换（[RFC 8693](https://datatracker.ietf.org/doc/html/rfc8693)）请求时使用以下参数：
+3. **处理 ID-JAG**：使用之前获得的身份断言向企业 IdP 的令牌端点请求 ID-JAG。发起令牌交换（[RFC 8693](https://datatracker.ietf.org/doc/html/rfc8693)）请求时使用以下参数：
    - `requested_token_type`: `urn:ietf:params:oauth:token-type:id-jag`
    - `subject_token` 与 `subject_token_type`：身份断言及其类型。SAML 客户端也可以先将断言换成刷新令牌，再发送该令牌。
    - `audience`：MCP 授权服务器的签发者标识符
@@ -131,20 +131,22 @@ sequenceDiagram
 <a id="for-mcp-servers" />
 ### 对于 MCP 服务器
 
-要要求企业托管授权：
+要支持企业托管授权：
 
-1. **在服务器的授权元数据中声明扩展**，指示客户端必须使用企业托管流程。
+1. **使用接受 ID-JAG 的授权服务器**。请参阅[实现支持](#implementation-support)。
 
 2. **与 IdP 管理 API 集成**（可选）—— 发布服务器的资源描述符，以便企业管理员可以在其 IdP 管理控制台中配置访问策略。
 
 <a id="for-mcp-authorization-servers" />
 ### 对于 MCP 授权服务器
 
-1. **验证企业 IdP 颁发的 ID-JAG**。这通常意味着针对 IdP 的 JWKS 端点验证 JWT 签名，并检查令牌的受众、颁发者和过期时间。
+1. **声明支持**：在元数据的 `authorization_grant_profiles_supported` 中添加 `urn:ietf:params:oauth:grant-profile:id-jag`，并在 `grant_types_supported` 中添加 `urn:ietf:params:oauth:grant-type:jwt-bearer`。
 
-2. **将 IdP 声明映射到权限** —— ID-JAG 令牌携带声明（范围和资源信息），你的服务器使用这些声明来确定员工是谁以及员工可以访问什么。基于这些声明定义你的授权逻辑。
+2. **验证企业 IdP 颁发的 ID-JAG**。这通常意味着针对 IdP 的 JWKS 端点验证 JWT 签名，并检查令牌的受众、颁发者和过期时间。
 
-3. **处理账户关联** —— ID-JAG 令牌始终会包含 `subject` 声明，并且还可能包含 `email` 声明，可用于将企业身份链接到你系统中的现有账户。将 `subject` 声明用作用户的主要稳定标识符，并在匹配企业托管授权配置之前已创建的现有账户时，将 `email` 声明作为回退。
+3. **将 IdP 声明映射到权限** —— ID-JAG 令牌携带声明（范围和资源信息），你的服务器使用这些声明来确定员工是谁以及员工可以访问什么。基于这些声明定义你的授权逻辑。
+
+4. **处理账户关联** —— ID-JAG 令牌始终会包含 `subject` 声明，并且还可能包含 `email` 声明，可用于将企业身份链接到你系统中的现有账户。将 `subject` 声明用作用户的主要稳定标识符，并在匹配企业托管授权配置之前已创建的现有账户时，将 `email` 声明作为回退。
 
 <a id="client-support" />
 ## 客户端支持

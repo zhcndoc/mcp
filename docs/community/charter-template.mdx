@@ -1,15 +1,15 @@
 ---
 title: 团体章程模板
-description: MCP 工作组和兴趣组的章程模板以及如何提交章程。
+description: 如何提交 MCP 工作组或兴趣组的章程，附章程模板链接。
 ---
 
-本页面提供了每个工作组和兴趣小组必须遵循的章程模板，并解释了如何提交章程。该模板已被规范增强提案 (SEP) [SEP-2149](/seps/2149) 采用，并与 [工作组和兴趣组](/community/working-interest-groups) 中的规则一起由流程 SEP 进行更改。每个章程位于 [modelcontextprotocol 存储库](https://github.com/modelcontextprotocol/modelcontextprotocol) 中的 `docs/community/working-groups/<name>.mdx` 或 `docs/community/interest-groups/<name>.mdx`，仅记录小组的使命、范围、领导、成员资格和运营，并且不重述这些适用于每个小组的规则。标记为 **（仅限 WG）** 的部分对于工作组是必需的，对于兴趣组是可选的。要创建群组，请参阅[组建群组](/community/working-interest-groups#forming-a-group)。
+本页链接到每个工作组和兴趣组都必须遵循的章程模板，并介绍如何提交章程。该模板已被规范增强提案 (SEP) [SEP-2149](/seps/2149) 采用，并与 [工作组和兴趣组](/community/working-interest-groups) 中的规则一起由流程 SEP 进行更改。每个章程位于 [modelcontextprotocol 存储库](https://github.com/modelcontextprotocol/modelcontextprotocol) 中的 `docs/community/working-groups/<name>.mdx` 或 `docs/community/interest-groups/<name>.mdx`，仅记录小组的使命、范围、领导、成员资格和运营，并且不重述这些适用于每个小组的规则。标记为 **（仅限 WG）** 的部分对于工作组是必需的，对于兴趣组是可选的。要创建群组，请参阅[组建群组](/community/working-interest-groups#forming-a-group)。
 
 <a id="submitting-a-charter" />
 ## 提交章程
 
 - 该团体必须已经在[组建团体](/community/working-interest-groups#forming-a-group)下得到赞助。
-- 将下面的模板复制到章程文件中并替换占位符。删除 `{/* */}` 指导注释或保留其原样：HTML 注释会破坏 MDX 构建，而 `npm run format` 会损坏跨行的 `{/* */}` 注释。
+- 将 [`.github/CHARTER_TEMPLATE.mdx`](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/.github/CHARTER_TEMPLATE.mdx) 复制到章程文件中并替换占位符。删除 `{/* */}` 指导注释或保留其原样：HTML 注释会破坏 MDX 构建，而 `npm run format` 会损坏跨行的 `{/* */}` 注释。
 - 运行 `npm run prep`，然后推送。
 - 打开一个拉取请求，添加章程文件、`docs/docs.json` 中工作组或兴趣组下的导航条目以及 [当前组](/community/working-interest-groups#current-groups) 下的一行。
 - 核心维护者将按照[修改或撤销组](/community/working-interest-groups#amending-or-retiring-a-group) 要求中的概述审核拉取请求。
@@ -19,103 +19,3 @@ description: MCP 工作组和兴趣组的章程模板以及如何提交章程。
   [安全](/community/interest-groups/security) 是填写的示例，用于
   分别是工作组和兴趣小组。
 </Note>
-
-<a id="template" />
-## 模板
-
-```mdx
----
-title: <Group Name> Charter
-description: MCP <Group Name> <Working Group | Interest Group> 的章程。
----
-
-## Group Type
-
-{/* Keep one, delete the other. */}
-
-**工作组** | **兴趣组**
-
-## Mission Statement
-
-{/* Two or three sentences: the problem space, why it needs collaboration across groups, and the deliverables the WG will produce or the discussions the IG will host. */}
-{/* Example opening: "The <Group Name> Working Group exists to <deliverable> so that <outcome>." */}
-
-## Scope
-
-### In Scope
-
-{/* WG: Specification Work (spec sections or SEPs the group owns), Reference Implementations (SDK components or reference implementations), Cross-Cutting Concerns (areas needing coordination with other groups), and Documentation responsibilities. */}
-{/* IG: topic areas for discussion, and the kinds of output (problem statements, use cases, recommendations). */}
-
-### Out of Scope
-
-{/* Explicit statements of what is not within the group's purview, to prevent mission creep. */}
-
-### Related Groups
-
-{/* Other WGs or IGs with intersecting work and the nature of the overlap. */}
-
-## Leadership
-
-{/* List current Leads (WG) or Facilitators (IG). Requirements and duties are defined at /community/working-interest-groups#leadership. */}
-
-| Role | Name | Organization | GitHub | Term |
-| ---- | ---- | ------------ | ------ | ---- |
-|      |      |              |        |      |
-
-## Authority & Decision Rights (WG only)
-
-{/* The progression from lazy consensus to vote to escalation is defined at /community/working-interest-groups#making-decisions, not here. */}
-{/* The rows below record the level at which this WG takes each kind of decision. They are the usual allocation and are approved with the charter. A change to any row follows /community/working-interest-groups#amending-or-retiring-a-group and gets a Changelog row. */}
-{/* IGs do not make binding decisions and omit this section. */}
-
-| Decision Type                       | Authority Level                                        |
-| ----------------------------------- | ------------------------------------------------------ |
-| Meeting logistics & scheduling      | WG Leads (autonomous)                                  |
-| Proposal prioritization within WG   | WG Leads (autonomous)                                  |
-| SEP triage & closure (in scope)     | WG Leads (autonomous, with documented rationale)       |
-| Technical design within scope       | WG consensus                                           |
-| Spec changes (additive)             | WG consensus → Core Maintainer approval                |
-| Spec changes (breaking/fundamental) | WG consensus → Core Maintainer approval + wider review |
-| Scope expansion                     | Core Maintainer approval required                      |
-| WG Member approval                  | WG Member sponsors                                     |
-
-## Membership
-
-{/* List current members and their participation level. Omit this section until the group has members. */}
-{/* Participation tiers and membership criteria are defined at /community/working-interest-groups#participation-levels. */}
-
-| Name | Organization | GitHub | Discord | Level |
-| ---- | ------------ | ------ | ------- | ----- |
-|      |              |        |         |       |
-
-## Operations
-
-{/* List the group's regular meetings. Meeting and channel rules are defined at /community/working-interest-groups#meetings-and-channels. */}
-{/* External repositories, proposal documents or meeting notes may be listed below the table. */}
-
-| Meeting         | Frequency | Duration | Purpose                               |
-| --------------- | --------- | -------- | ------------------------------------- |
-| Working Session |           |          | Technical discussion, proposal review |
-| Office Hours    |           |          | Open Q&A for newcomers and observers  |
-
-## Deliverables & Success Metrics (WG only)
-
-{/* IGs may list current discussion topics or planned outputs here instead. */}
-
-### Active Work Items
-
-| Item           | Status                       | Target Date | Champion |
-| -------------- | ---------------------------- | ----------- | -------- |
-| SEP-XXXX: Name | draft / in-review / accepted |             |          |
-
-### Success Criteria
-
-{/* State measurable outcomes. */}
-
-## Changelog
-
-| Date | Change |
-| ---- | ------ |
-|      |        |
-```
